@@ -210,6 +210,17 @@ const ratesWired = ((): boolean => {
   return mod !== undefined && rowText(mod.load(1).grid, 7).includes('10.94');
 })();
 
+/**
+ * Probe: does buildModules already register page 100? The index tests below
+ * stay dormant until task 89 adds the 100 module.
+ */
+const indexWired = ((): boolean => {
+  if (subject === null) {
+    return false;
+  }
+  return subject.buildModules(makeCtx().ctx).some((m) => m.pageNumber === 100);
+})();
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -237,9 +248,8 @@ describe.runIf(subject !== null)('buildModules', () => {
     }
   });
 
-  it('does not register 100 or the not-found sentinel', () => {
+  it('does not register the not-found sentinel', () => {
     const numbers = build(makeCtx().ctx).map((m) => m.pageNumber);
-    expect(numbers).not.toContain(100);
     expect(numbers).not.toContain(0);
   });
 
@@ -476,6 +486,36 @@ describe.runIf(subject !== null)('buildModules', () => {
       expect(rowText(page.grid, 1)).toContain('RATES  500');
       expect(rowText(page.grid, 7)).toContain('USD');
       expect(rowText(page.grid, 7)).toContain('10.94');
+    });
+  });
+
+  describe.runIf(indexWired)('index page 100 (US-03)', () => {
+    it('registers 100 once', () => {
+      const numbers = build(makeCtx().ctx).map((m) => m.pageNumber);
+      expect(numbers.filter((n) => n === 100)).toHaveLength(1);
+    });
+
+    it('100 renders with header P100 and one subpage', () => {
+      const mod = find(build(makeCtx().ctx), 100);
+      expect(mod.subpageCount).toBe(1);
+      expect(rowText(mod.load(1).grid, 0).slice(0, 4)).toBe('P100');
+    });
+
+    it('row 5 changes when ctx.data().weather changes', () => {
+      const fake = makeCtx();
+      const mod = find(build(fake.ctx), 100);
+      const before = rowText(mod.load(1).grid, 5);
+      expect(before).toContain('TODAY');
+      expect(before).toContain('no signal');
+
+      fake.set({ ...NULL_DATA, weather: WEATHER });
+      const after = rowText(mod.load(1).grid, 5);
+      expect(after).not.toBe(before);
+      expect(after).toContain('+7C');
+      expect(after).not.toContain('no signal');
+
+      fake.set(NULL_DATA);
+      expect(rowText(mod.load(1).grid, 5)).toBe(before);
     });
   });
 
