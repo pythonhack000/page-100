@@ -48,8 +48,8 @@ Terms. A *page file* is a JSON file in `public/data/`. *Fresh* data is data writ
 
 **US-04** — As a viewer, I need today's headlines, readable on one screen each.
 
-- THE SYSTEM SHALL render pages 101–109 using the layout in `docs/page-content.md`, section "101 News headlines": title `NEWS  <page>` with the subpage notation `n/N` at columns 19–21 of row 1 (Yellow, double-height), Red mosaic band in row 3, feed section name in row 5 (Cyan), headlines in White from row 6.
-- THE SYSTEM SHALL show 4 headlines per subpage, separated by one blank row, and SHALL derive the subpage count as `ceil(headlines / 4)`, at least 1.
+- THE SYSTEM SHALL render pages 101–109 using the layout in `docs/page-content.md`, section "101 News headlines": title `NEWS  <page>` with the subpage notation `n/N` at columns 20–22 of row 1 (Yellow, double-height), Red mosaic band in row 3, feed section name in row 5 (Cyan), headlines in White from row 6.
+- THE SYSTEM SHALL show at most 4 headlines per subpage, separated by one blank row, and at most 13 rows per subpage (rows 6–18, counting the blank separator rows). THE SYSTEM SHALL keep headlines in order, SHALL NOT drop any, and SHALL start a new subpage when adding the next headline would exceed 4 headlines or 13 rows. The subpage count is the number of subpages this produces, at least 1. It equals `ceil(headlines / 4)` whenever the headlines are short enough that 4 of them fit in 13 rows.
 - THE SYSTEM SHALL word-wrap each headline to at most 3 lines of 40 characters and SHALL NOT cut a word in the middle. WHEN a headline does not fit in 3 lines, THE SYSTEM SHALL end the third line at the last whole word that fits, followed by `...`. A single word longer than 40 characters SHALL be cut at 37 characters plus `...`.
 - THE SYSTEM SHALL render row 20 as `Source: <feed name>   Updated HH:MM` (Green) and row 21 as `More news on <next page>   Index 100` (Cyan), where HH:MM is the time the data build wrote the file, in the viewer's local time zone.
 - THE SYSTEM SHALL use the Fastext links red → 100 "Index", green → next news page "Next", yellow → 400 "Wthr", cyan → 500 "Rates".
@@ -88,7 +88,7 @@ Terms. A *page file* is a JSON file in `public/data/`. *Fresh* data is data writ
 **US-07** — As a viewer, I need today's somoni rates, and to see which way they moved.
 
 - THE SYSTEM SHALL render page 500 exactly as laid out in `docs/page-content.md`, section "500 Exchange rates": title `RATES  500` (Yellow, double-height), Green mosaic band in row 3, row 5 `1 UNIT IN TAJIK SOMONI` (Cyan), six currency rows 7–12 (USD, EUR, RUB, CNY, KZT, UZS) in White, row 14 `1 US DOLLAR IN` (Cyan), rows 16–17 with six more pairs (EUR, GBP, JPY, TRY, INR, AED), row 19 `Data: open.er-api.com  Updated HH:MM` (Green), row 20 `Rates are indicative, not for trading` (Red).
-- THE SYSTEM SHALL compute the TJS value of one unit of each currency as `rates.TJS / rates[code]` from the USD-based table in `rates.json`, and SHALL print it with the significant digits shown in the docs: two decimals for values ≥ 1, three decimals for values ≥ 0.1, and three decimals otherwise, with a decimal point aligned across rows. UZS is shown per 1000 sum.
+- THE SYSTEM SHALL compute the TJS value of one unit of each currency as `rates.TJS / rates[code]` from the USD-based table in `rates.json`, and SHALL print it with the number of decimals given per row in the table in `design.md` section 4.5 (`TJS_ROWS`: USD 2, EUR 2, RUB 3, CNY 2, KZT 3, UZS 2), with the decimal point aligned across rows. UZS is shown per 1000 sum.
 - THE SYSTEM SHALL show the change since the previous build as `up` (Green), `down` (Red) or `flat` (White) after each of the six TJS rows, comparing the rounded values printed.
 - THE SYSTEM SHALL use the Fastext links red → 100 "Index", green → 101 "News", yellow → 400 "Wthr", cyan → 888 "About".
 - WHEN `rates.json` is stale (US-13), THE SYSTEM SHALL show the stale line in row 21.
