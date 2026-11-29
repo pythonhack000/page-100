@@ -122,7 +122,7 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 - [x] **62.** `tests/scripts/weights.test.ts`: `buildWeightsFile` lists index = weather + rates, news, weather, rates; total = news + weather + rates; a missing file counts as 0; always `stale: false`. *(US-12)*
 - [x] **63.** `scripts/build-data/build-weights.ts`: `buildWeightsFile`, `run`, reading sizes from disk after the other files. *(US-12)*
 - [x] **64.** `tests/scripts/index.test.ts`: `exitCode(results)` is 1 only when none of the three fetchers returned `fresh`; a thrown fetcher counts as `missing`/`stale`; weights run after the three. *(US-12, US-13)*
-- [ ] **65.** `scripts/build-data/index.ts`: runs news, weather, rates, then weights; exports `exitCode`; sets `process.exitCode`. Then by hand: `npm run build:data` writes `public/data/*.json`, and `node --experimental-strip-types scripts/build-data/check-sizes.ts` exits 0. Commit the first data files. *(US-12)*
+- [x] **65.** `scripts/build-data/index.ts`: runs news, weather, rates, then weights; exports `exitCode`; sets `process.exitCode`. Then by hand: `npm run build:data` writes `public/data/*.json`, and `node --experimental-strip-types scripts/build-data/check-sizes.ts` exits 0. Commit the first data files. *(US-12)*
 
 ### 2C. Text helpers for the page tasks
 
