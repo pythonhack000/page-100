@@ -11,6 +11,7 @@ import { loadIfPresent } from '../helpers/when-present.ts';
 import { readCell } from '../../src/renderer/grid.ts';
 import type { Grid, TeletextPage } from '../../src/renderer/types.ts';
 import weightsRaw from './fixtures/weights.json?raw';
+import newsRaw from './fixtures/news.json?raw';
 
 // ---------------------------------------------------------------------------
 // Local interfaces for the subject
@@ -24,8 +25,22 @@ interface WeightsFile {
   readonly total: number;
 }
 
+interface NewsFeedShape {
+  readonly p: number;
+  readonly sec: string;
+  readonly src: string;
+  readonly h: readonly string[];
+}
+
+interface NewsFileShape {
+  readonly v: 1;
+  readonly updated: string;
+  readonly stale: boolean;
+  readonly feeds: readonly NewsFeedShape[];
+}
+
 interface SiteData {
-  readonly news: null;
+  readonly news: NewsFileShape | null;
   readonly weather: null;
   readonly rates: null;
   readonly weights: WeightsFile | null;
@@ -61,6 +76,8 @@ const subject = await loadIfPresent<RegistryExports>('/src/pages/registry.ts');
 // ---------------------------------------------------------------------------
 
 const WEIGHTS = JSON.parse(weightsRaw) as WeightsFile; // fixture file, shape fixed by task 4
+
+const NEWS = JSON.parse(newsRaw) as NewsFileShape; // fixture file, shape fixed by task 5
 
 const NULL_DATA: SiteData = { news: null, weather: null, rates: null, weights: null };
 
@@ -113,6 +130,22 @@ function slots(bar: string): [string, string, string, string] {
 
 const NEWS_PAGES = [101, 102, 103, 104, 105, 106, 107, 108, 109];
 const OFFLINE_PAGES = [...NEWS_PAGES, 400, 401, 500];
+
+const FIRST_HEADLINE = 'Talks resume on regional water deal';
+
+/**
+ * Probe: does 101 already render a headline from the news fixture? The news
+ * tests below stay dormant until task 71 wires renderNews into the registry.
+ */
+const newsWired = ((): boolean => {
+  if (subject === null) {
+    return false;
+  }
+  const fake = makeCtx();
+  fake.set({ ...NULL_DATA, news: NEWS });
+  const mod = subject.buildModules(fake.ctx).find((m) => m.pageNumber === 101);
+  return mod !== undefined && rowText(mod.load(1).grid, 6).includes(FIRST_HEADLINE);
+})();
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -261,6 +294,51 @@ describe.runIf(subject !== null)('buildModules', () => {
       fake.setSession('09:15', 23);
       expect(rowText(mod.load(1).grid, 5).trimEnd()).toBe('YOU FIRST TUNED IN AT 09:15.');
       expect(rowText(mod.load(1).grid, 6).trimEnd()).toBe('YOU HAVE TURNED 23 PAGES TONIGHT.');
+    });
+  });
+
+  describe.runIf(newsWired)('news pages with data (US-04)', () => {
+    const news101 = (data: SiteData): PageModuleShape => {
+      const fake = makeCtx();
+      fake.set(data);
+      return find(build(fake.ctx), 101);
+    };
+
+    it('101 shows NEWS  101 and the first fixture headline', () => {
+      const page = news101({ ...NULL_DATA, news: NEWS }).load(1);
+      expect(rowText(page.grid, 0).slice(0, 4)).toBe('P101');
+      expect(rowText(page.grid, 1)).toContain('NEWS  101');
+      expect(rowText(page.grid, 6)).toContain(FIRST_HEADLINE);
+    });
+
+    it('subpageCount follows the data', () => {
+      const fake = makeCtx();
+      const mod = find(build(fake.ctx), 101);
+      expect(mod.subpageCount).toBe(1);
+
+      fake.set({ ...NULL_DATA, news: NEWS });
+      expect(mod.subpageCount).toBe(2);
+
+      const [feed] = NEWS.feeds;
+      if (feed === undefined) {
+        throw new Error('news fixture has no feed');
+      }
+      fake.set({
+        ...NULL_DATA,
+        news: { ...NEWS, feeds: [{ ...feed, h: feed.h.slice(0, 2) }] },
+      });
+      expect(mod.subpageCount).toBe(1);
+
+      fake.set(NULL_DATA);
+      expect(mod.subpageCount).toBe(1);
+    });
+
+    it('subpage 2 shows a headline that is not on subpage 1', () => {
+      const mod = news101({ ...NULL_DATA, news: NEWS });
+      const second = mod.load(2);
+      expect(rowText(second.grid, 1)).toContain('2/2');
+      expect(rowText(second.grid, 6)).not.toContain(FIRST_HEADLINE);
+      expect(rowText(second.grid, 6)).toContain('Schools reopen after the winter break');
     });
   });
 
