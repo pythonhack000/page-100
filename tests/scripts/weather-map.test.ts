@@ -591,3 +591,156 @@ describe.runIf(subject !== null)('fetch-weather', () => {
     });
   });
 });
+
+
+// ---------------------------------------------------------------------------
+// Part a (task 103): each mapped city carries its own date as 7th element.
+// Dormant until mapOpenMeteo appends daily.time[0] (task 104).
+// ---------------------------------------------------------------------------
+
+// Probe: does a mapped city have 7 elements?
+function probeSeventhElement(): boolean {
+  if (subject === null) {
+    return false;
+  }
+  try {
+    const first = subject.mapOpenMeteo(omArray(9), CITIES).cities[0];
+    const length: number | undefined = first?.length;
+    return length === 7;
+  } catch {
+    return false;
+  }
+}
+
+const hasCityDate = probeSeventhElement();
+
+// The local city type has six elements, so the date is read through a wider view.
+function dateOf(city: readonly unknown[] | undefined): unknown {
+  return city?.[6];
+}
+
+// Sets daily.time[0] of every city; the other four days are not read by the mapper.
+function withStarts(starts: readonly string[]): OmCity[] {
+  const response = omArray(9);
+  response.forEach((city, i) => {
+    city.daily.time = [starts[i] ?? '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'];
+  });
+  return response;
+}
+
+describe.runIf(subject !== null && hasCityDate)('fetch-weather city dates (part a)', () => {
+  // Non-null here: the suite only runs when the module was found.
+  const mod = (): FetchWeatherExports => {
+    if (subject === null) {
+      throw new Error('fetch-weather module is missing');
+    }
+    return subject;
+  };
+
+  it('gives each mapped city seven elements', () => {
+    const mapped = mod().mapOpenMeteo(omArray(9), CITIES);
+    expect(mapped.cities).toHaveLength(9);
+    for (const city of mapped.cities) {
+      expect(city).toHaveLength(7);
+    }
+  });
+
+  it("sets each city's 7th element to its own daily.time[0]", () => {
+    const response = omArray(9);
+    const mapped = mod().mapOpenMeteo(response, CITIES);
+    mapped.cities.forEach((city, i) => {
+      expect(dateOf(city)).toBe(response[i]?.daily.time[0]);
+    });
+    // The fixture gives every city a different first day, so a shared date would fail.
+    expect(new Set(mapped.cities.map((c) => dateOf(c))).size).toBe(9);
+  });
+
+  it('gives Moscow and Istanbul the earlier date and the rest the date of d', () => {
+    const starts = [
+      '2026-11-29', '2026-11-29', '2026-11-29', '2026-11-29', '2026-11-29',
+      '2026-11-29', '2026-11-29', '2026-11-28', '2026-11-28',
+    ];
+    const mapped = mod().mapOpenMeteo(withStarts(starts), CITIES);
+    expect(mapped.d).toBe('2026-11-29');
+    mapped.cities.forEach((city, i) => {
+      const name = CITIES[i]?.name;
+      if (name === 'Moscow' || name === 'Istanbul') {
+        expect(dateOf(city)).toBe('2026-11-28');
+      } else {
+        expect(dateOf(city)).toBe(mapped.d);
+      }
+    });
+  });
+
+  it('keeps d equal to the first city date', () => {
+    const mapped = mod().mapOpenMeteo(withStarts(['2026-12-31']), CITIES);
+    expect(mapped.d).toBe('2026-12-31');
+    expect(dateOf(mapped.cities[0])).toBe(mapped.d);
+  });
+
+  it('carries the dates through buildWeatherFile', () => {
+    const response = withStarts([
+      '2026-11-29', '2026-11-29', '2026-11-29', '2026-11-29', '2026-11-29',
+      '2026-11-29', '2026-11-29', '2026-11-28', '2026-11-28',
+    ]);
+    const file = mod().buildWeatherFile(mod().mapOpenMeteo(response, CITIES), NOW_ISO);
+    expect(file.d).toBe('2026-11-29');
+    expect(file.cities.map((c) => dateOf(c))).toEqual([
+      '2026-11-29', '2026-11-29', '2026-11-29', '2026-11-29', '2026-11-29',
+      '2026-11-29', '2026-11-29', '2026-11-28', '2026-11-28',
+    ]);
+  });
+
+  it('throws when daily.time[0] of city 0 is missing or empty', () => {
+    const emptyTime = omArray(9);
+    const first = emptyTime[0];
+    if (first === undefined) {
+      throw new Error('fixture has no first city');
+    }
+    first.daily.time = [];
+    expect(() => mod().mapOpenMeteo(emptyTime, CITIES)).toThrow();
+
+    const undefinedTime = omArray(9);
+    const again = undefinedTime[0];
+    if (again === undefined) {
+      throw new Error('fixture has no first city');
+    }
+    again.daily.time = [undefined, '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'];
+    expect(() => mod().mapOpenMeteo(undefinedTime, CITIES)).toThrow();
+
+    const blankTime = omArray(9);
+    const blank = blankTime[0];
+    if (blank === undefined) {
+      throw new Error('fixture has no first city');
+    }
+    blank.daily.time = ['', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'];
+    expect(() => mod().mapOpenMeteo(blankTime, CITIES)).toThrow();
+  });
+
+  it('serialises nine cities with 14-character names and widest values to at most 2000 bytes', () => {
+    const wide: readonly CityConfigShape[] = CITIES.map((city, i) => ({
+      name: `City${String(i)}`.padEnd(14, 'x'),
+      lat: city.lat,
+      lon: city.lon,
+    }));
+    const response = omArray(9);
+    for (const city of response) {
+      city.current.temperature_2m = -99;
+      city.current.wind_speed_10m = 100;
+      city.current.relative_humidity_2m = 100;
+      city.current.weather_code = 100;
+      city.daily.temperature_2m_max = [-99, -99, -99, -99, -99];
+      city.daily.temperature_2m_min = [-99, -99, -99, -99, -99];
+      city.daily.weather_code = [100, 100, 100, 100, 100];
+    }
+    const mapped = mod().mapOpenMeteo(response, wide);
+    expect(mapped.cities).toHaveLength(9);
+    for (const city of mapped.cities) {
+      expect(city[0]).toHaveLength(14);
+      expect(city).toHaveLength(7);
+    }
+    const file = mod().buildWeatherFile(mapped, NOW_ISO);
+    const byteLength = new TextEncoder().encode(JSON.stringify(file)).length;
+    expect(byteLength).toBeLessThanOrEqual(2000);
+  });
+});
