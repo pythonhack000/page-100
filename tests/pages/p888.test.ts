@@ -290,7 +290,11 @@ describe.runIf(subject !== null)('p888', () => {
       const empty = about(null);
       for (let row = 0; row < 24; row++) {
         if (row >= 11 && row <= 15) continue;
-        expect(rowText(empty.grid, row), `row ${row}`).toBe(rowText(full.grid, row));
+        // Row 0 holds the live clock in columns 32-39; two renders can straddle a second.
+        const end = row === 0 ? 32 : 40;
+        expect(rowText(empty.grid, row).slice(0, end), `row ${row}`).toBe(
+          rowText(full.grid, row).slice(0, end),
+        );
       }
     });
 

@@ -21,7 +21,7 @@
  * run() reads the cities from config.ts (nine, Dushanbe first).
  */
 
-import { afterEach, beforeEach, describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import * as fc from 'fast-check';
 import { loadIfPresent } from '../helpers/when-present.ts';
 
@@ -745,5 +745,236 @@ describe.runIf(subject !== null && hasCityDate)('fetch-weather city dates (part 
     const file = mod().buildWeatherFile(mapped, NOW_ISO);
     const byteLength = new TextEncoder().encode(JSON.stringify(file)).length;
     expect(byteLength).toBeLessThanOrEqual(2000);
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Part b (task 107): one bad city drops only that city (US-12, US-13).
+// Dormant until mapOpenMeteo returns a `dropped` list (task 108).
+// ---------------------------------------------------------------------------
+
+// The local MappedShape has no `dropped`, so it is read through a wider view.
+function droppedOf(mapped: MappedShape): unknown {
+  return 'dropped' in mapped ? mapped.dropped : undefined;
+}
+
+// Probe: does mapOpenMeteo return a `dropped` list?
+function probeDropped(): boolean {
+  if (subject === null) {
+    return false;
+  }
+  try {
+    return Array.isArray(droppedOf(subject.mapOpenMeteo(omArray(9), CITIES)));
+  } catch {
+    return false;
+  }
+}
+
+const hasDropped = probeDropped();
+
+// Each fault breaks the city at index k of a nine-city response.
+type Fault = (cities: OmCity[], k: number) => unknown[];
+
+function cityAt(cities: OmCity[], k: number): OmCity {
+  const city = cities[k];
+  if (city === undefined) {
+    throw new Error(`fixture has no city ${String(k)}`);
+  }
+  return city;
+}
+
+const FAULTS: readonly (readonly [label: string, fault: Fault])[] = [
+  [
+    'temperature_2m_min[4] is null',
+    (cities, k) => {
+      cityAt(cities, k).daily.temperature_2m_min[4] = null;
+      return cities;
+    },
+  ],
+  [
+    'current.temperature_2m is null',
+    (cities, k) => {
+      cityAt(cities, k).current.temperature_2m = null;
+      return cities;
+    },
+  ],
+  [
+    'current.temperature_2m is a string',
+    (cities, k) => {
+      cityAt(cities, k).current.temperature_2m = 'warm';
+      return cities;
+    },
+  ],
+  [
+    'daily is a short array',
+    (cities, k) => {
+      const city = cityAt(cities, k);
+      city.daily.temperature_2m_max = city.daily.temperature_2m_max.slice(0, 3);
+      return cities;
+    },
+  ],
+  [
+    'a value is NaN',
+    (cities, k) => {
+      cityAt(cities, k).current.wind_speed_10m = Number.NaN;
+      return cities;
+    },
+  ],
+  [
+    'the entry is null',
+    (cities, k) => {
+      const list: unknown[] = [...cities];
+      list[k] = null;
+      return list;
+    },
+  ],
+];
+
+function namesWithout(bad: readonly number[]): string[] {
+  return CITIES.filter((_, i) => !bad.includes(i)).map((c) => c.name);
+}
+
+describe.runIf(subject !== null && hasDropped)('fetch-weather dropped cities (part b)', () => {
+  // Non-null here: the suite only runs when the module was found.
+  const mod = (): FetchWeatherExports => {
+    if (subject === null) {
+      throw new Error('fetch-weather module is missing');
+    }
+    return subject;
+  };
+
+  function dropped(mapped: MappedShape): string[] {
+    const list = droppedOf(mapped);
+    if (!Array.isArray(list)) {
+      throw new Error('mapOpenMeteo returned no dropped list');
+    }
+    return list.map((item) => String(item));
+  }
+
+  const MOSCOW = 7;
+
+  describe('mapOpenMeteo', () => {
+    it('returns an empty dropped list when every city is good', () => {
+      const mapped = mod().mapOpenMeteo(omArray(9), CITIES);
+      expect(mapped.cities).toHaveLength(9);
+      expect(dropped(mapped)).toEqual([]);
+    });
+
+    it.each(FAULTS)('drops only Moscow when %s', (_label, fault) => {
+      const mapped = mod().mapOpenMeteo(fault(omArray(9), MOSCOW), CITIES);
+      expect(mapped.cities).toHaveLength(8);
+      expect(mapped.cities.map((c) => c[0])).toEqual(namesWithout([MOSCOW]));
+      expect(mapped.cities.map((c) => c[0])).not.toContain('Moscow');
+      expect(mapped.cities[0]?.[0]).toBe('Dushanbe');
+      const list = dropped(mapped);
+      expect(list).toHaveLength(1);
+      expect(list[0]).toContain('Moscow');
+    });
+
+    it('keeps the good cities unchanged when one is dropped', () => {
+      const mapped = mod().mapOpenMeteo(FAULTS[0]?.[1](omArray(9), MOSCOW) ?? [], CITIES);
+      const good = mod().mapOpenMeteo(omArray(9), CITIES);
+      expect(mapped.cities).toEqual(good.cities.filter((c) => c[0] !== 'Moscow'));
+      expect(mapped.d).toBe(good.d);
+    });
+
+    it('drops two bad cities and names both', () => {
+      const response = omArray(9);
+      cityAt(response, 2).daily.temperature_2m_min[4] = null;
+      cityAt(response, 8).current.temperature_2m = null;
+      const mapped = mod().mapOpenMeteo(response, CITIES);
+      expect(mapped.cities.map((c) => c[0])).toEqual(namesWithout([2, 8]));
+      const list = dropped(mapped);
+      expect(list).toHaveLength(2);
+      expect(list.some((item) => item.includes('Bokhtar'))).toBe(true);
+      expect(list.some((item) => item.includes('Istanbul'))).toBe(true);
+    });
+
+    it.each(FAULTS)('throws when Dushanbe has the fault: %s', (_label, fault) => {
+      expect(() => mod().mapOpenMeteo(fault(omArray(9), 0), CITIES)).toThrow();
+    });
+
+    it('still throws on a response with too few entries', () => {
+      expect(() => mod().mapOpenMeteo(omArray(8), CITIES)).toThrow();
+    });
+
+    it('keeps the kept names in config order and dropped one per bad city (property)', () => {
+      fc.assert(
+        fc.property(
+          fc.uniqueArray(fc.integer({ min: 1, max: 8 }), { maxLength: 8 }),
+          (bad) => {
+            const response = omArray(9);
+            for (const k of bad) {
+              cityAt(response, k).daily.temperature_2m_min[4] = null;
+            }
+            const mapped = mod().mapOpenMeteo(response, CITIES);
+            expect(mapped.cities.map((c) => c[0])).toEqual(namesWithout(bad));
+            expect(dropped(mapped)).toHaveLength(bad.length);
+          },
+        ),
+        { numRuns: 200 },
+      );
+    });
+  });
+
+  describe('run', () => {
+    let dir = '';
+    let weatherPath = '';
+
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'page100-weather-b-'));
+      weatherPath = join(dir, 'weather.json');
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    const previousFile: WeatherFileShape = {
+      v: 1,
+      updated: '2026-11-28T09:00:00Z',
+      stale: false,
+      d: '2026-11-28',
+      cities: [['Dushanbe', 5, 2, 60, 0, [[9, 1, 0], [8, 0, 3], [4, -2, 61], [3, -3, 71], [6, -1, 0]]]],
+    };
+
+    function readWeather(): WeatherFileShape {
+      // Type assertion: the file was written by the code under test, and the
+      // fields are checked by the expectations that follow.
+      return JSON.parse(readFileSync(weatherPath, 'utf8')) as WeatherFileShape;
+    }
+
+    it('writes a fresh file without Moscow and logs the dropped city', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const response = FAULTS[0]?.[1](omArray(9), MOSCOW) ?? [];
+      const result = await mod().run({ fetchFn: respondJson(200, response), dir, now: NOW });
+      expect(result).toBe('fresh');
+      const file = readWeather();
+      expect(file.stale).toBe(false);
+      expect(file.updated).toBe(NOW_ISO);
+      expect(file.cities).toHaveLength(8);
+      expect(file.cities.map((c) => c[0])).toEqual(namesWithout([MOSCOW]));
+      const logged = log.mock.calls.map((args) => args.map(String).join(' ')).join('\n');
+      expect(logged).toContain('Moscow');
+    });
+
+    it('keeps the previous content as stale when Dushanbe is bad', async () => {
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      writeFileSync(weatherPath, JSON.stringify(previousFile));
+      const response = FAULTS[0]?.[1](omArray(9), 0) ?? [];
+      const result = await mod().run({ fetchFn: respondJson(200, response), dir, now: NOW });
+      expect(result).toBe('stale');
+      expect(readWeather()).toEqual({ ...previousFile, stale: true });
+    });
+
+    it('writes nothing when Dushanbe is bad and there is no previous file', async () => {
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const response = FAULTS[0]?.[1](omArray(9), 0) ?? [];
+      const result = await mod().run({ fetchFn: respondJson(200, response), dir, now: NOW });
+      expect(result).toBe('missing');
+      expect(existsSync(weatherPath)).toBe(false);
+    });
   });
 });
