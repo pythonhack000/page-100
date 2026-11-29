@@ -322,7 +322,7 @@ describe.runIf(subject !== null && acceptsSeven)('parseWeather city date', () =>
   });
 
   it('accepts a file that mixes 6-element and 7-element cities', () => {
-    const mixed = withExtra('2026-11-28');
+    const mixed = set(withExtra('2026-11-28'), ['cities', 1], sixElements(1));
     const result = api().parseWeather(mixed);
     expect(result).not.toBeNull();
     expect(result?.cities[0]?.[6]).toBe('2026-11-28');
