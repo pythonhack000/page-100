@@ -145,7 +145,7 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 - [x] **76.** `tests/pages/p401.test.ts`: docs layout from task 45; selected city marked `*` and Yellow, others White; only cities present in the file are listed; `CITY_COUNT === 9`; `null` renders offline `CITY  401`; Fastext red 100, green 400, yellow 500, cyan 888. *(US-06)*
 - [x] **77.** `src/pages/p401.ts`: `CITY_COUNT`, `renderCityPicker`. *(US-06)*
 - [x] **78.** `tests/nav/city-pick.test.ts`: only page 401 with a buffer of exactly one digit 1..`cityCount` returns `digit - 1`; empty buffer, two digits, digit 0, digit above `cityCount`, other pages all return `null`. Property over page 0..999 and buffers `''..'999'`. *(US-06)*
-- [ ] **79.** `src/nav/city-pick.ts`: `cityFromTimeout`. *(US-06)*
+- [x] **79.** `src/nav/city-pick.ts`: `cityFromTimeout`. *(US-06)*
 - [ ] **80.** `tests/pages/registry.test.ts`: add 400 with fixture data shows `NOW` and the temperature of `ctx.city()`; 401 lists cities; changing `ctx.city()` changes 400. *(US-05, US-06)*
 - [ ] **81.** `src/pages/registry.ts`: swap 400 and 401 to the real modules. *(US-05, US-06)*
 
