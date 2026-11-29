@@ -132,7 +132,7 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 ### 2D. News pages 101–109 (US-04)
 
 - [x] **68.** `tests/pages/p101_109.test.ts`: docs layout with the news fixture; `n/N` at columns 20–22 of row 1; `paginateNews` subpage counts for 0, 1, 4, 5 and 9 short headlines (1, 1, 1, 2, 3); at most 4 headlines and 13 rows per subpage, order kept, none dropped (property over `fc.array(fc.string(), { maxLength: 40 })`); row 20 `Source: ... Updated HH:MM`; row 21 `More news on <next>   Index 100` or `Index 100` alone when `nextNewsPage` is `null`; `nextNewsPage` wraps 109 → 101 and skips pages without a feed; stale line on row 19; a page without a feed, or `news === null`, renders offline with header `P<n>`; subpage outside range renders subpage 1; Fastext red 100, green next, yellow 400, cyan 500. Property: `renderNews` on any valid `NewsFile` never throws and every character is printable ASCII. *(US-04, US-13)*
-- [ ] **69.** `src/pages/p101_109.ts`: `paginateNews`, `newsSubpageCount`, `nextNewsPage`, `renderNews`. *(US-04)*
+- [x] **69.** `src/pages/p101_109.ts`: `paginateNews`, `newsSubpageCount`, `nextNewsPage`, `renderNews`. *(US-04)*
 - [ ] **70.** `tests/pages/registry.test.ts`: add that 101 with the news fixture shows `NEWS  101` and a headline from the fixture, and that `subpageCount` follows the data. *(US-04)*
 - [ ] **71.** `src/pages/registry.ts`: replace the offline modules for 101–109 with `renderNews` modules; `subpageCount` is a getter over `newsSubpageCount`. *(US-04)*
 
