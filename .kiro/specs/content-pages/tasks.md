@@ -171,5 +171,5 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 ## Priority 3
 
 - [x] **93.** `.kiro/hooks/vitest-on-save.kiro.hook`: runs `npx vitest run` when `src/**/*.ts` is saved. Writes no files, uses no network. Needs the format decision above. *(US-14)*
-- [ ] **94.** `.kiro/hooks/check-sizes-on-save.kiro.hook`: runs `node --experimental-strip-types scripts/build-data/check-sizes.ts` when `public/data/*.json` is saved. Writes no files, uses no network. *(US-14)*
+- [x] **94.** `.kiro/hooks/check-sizes-on-save.kiro.hook`: runs `node --experimental-strip-types scripts/build-data/check-sizes.ts` when `public/data/*.json` is saved. Writes no files, uses no network. *(US-14)*
 - [ ] **95.** `README.md`: one line per hook under "Built with Kiro". *(US-14)*

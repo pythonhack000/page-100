@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "name": "Check page JSON sizes on save",
+  "description": "Fails when a file in public/data is 2048 bytes or larger.",
+  "version": "1",
+  "when": { "type": "fileEdited", "patterns": ["public/data/*.json"] },
+  "then": { "type": "runCommand", "command": "node --experimental-strip-types scripts/build-data/check-sizes.ts" }
+}
