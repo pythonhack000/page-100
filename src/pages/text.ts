@@ -72,3 +72,62 @@ export function staleLine(meta: FileMeta, env: PageEnv): RowSpec {
   const hm = Number.isFinite(updatedMs) ? formatHm(updatedMs, env.tzOffsetMin) : '--:--';
   return textRow(`Feed down - data from ${hm}`, 'Red');
 }
+
+const HEADLINE_WIDTH = 40;
+const HEADLINE_MAX_LINES = 3;
+const ELLIPSIS = '...';
+const CUT_WIDTH = HEADLINE_WIDTH - ELLIPSIS.length;
+
+/**
+ * Greedy word wrap on single spaces. A word longer than `width` is not cut;
+ * it sits on a line of its own. Empty text gives no lines.
+ */
+export function wrapWords(text: string, width: number): string[] {
+  const words = text.split(' ').filter((w) => w.length > 0);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    if (current === '') {
+      current = word;
+    } else if (current.length + 1 + word.length <= width) {
+      current += ` ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current !== '') lines.push(current);
+  return lines;
+}
+
+/**
+ * Wraps a headline to at most 3 lines of at most 40 characters (US-04).
+ * Input is sanitised first. A word over 40 characters is cut at 37 plus
+ * `...`. When the text needs more than 3 lines, line 3 ends at the last whole
+ * word that fits in 37 characters, followed by `...`.
+ */
+export function wrapHeadline(text: string): string[] {
+  const words = sanitise(text)
+    .split(' ')
+    .filter((w) => w.length > 0)
+    .map((w) => (w.length > HEADLINE_WIDTH ? w.slice(0, CUT_WIDTH) + ELLIPSIS : w));
+  const lines = wrapWords(words.join(' '), HEADLINE_WIDTH);
+  if (lines.length <= HEADLINE_MAX_LINES) return lines;
+
+  const kept = lines.slice(0, HEADLINE_MAX_LINES - 1);
+  const thirdWords = (lines[HEADLINE_MAX_LINES - 1] ?? '').split(' ');
+  let body = '';
+  for (const word of thirdWords) {
+    const next = body === '' ? word : `${body} ${word}`;
+    if (next.length > CUT_WIDTH) break;
+    body = next;
+  }
+  if (body === '') body = (thirdWords[0] ?? '').slice(0, CUT_WIDTH);
+  kept.push(body + ELLIPSIS);
+  return kept;
+}
+
+/** Signed temperature with a C suffix: 7 -> '+7C', -2 -> '-2C', 0 -> '+0C'. */
+export function formatTemp(n: number): string {
+  return `${n < 0 ? '-' : '+'}${Math.abs(n)}C`;
+}
