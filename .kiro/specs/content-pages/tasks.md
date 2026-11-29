@@ -118,7 +118,7 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 - [x] **58.** `tests/scripts/weather-map.test.ts`: `mapOpenMeteo` on an array response (9 cities) and a single-object response; rounding to integers; a missing or non-finite value throws; `d` is the first city's `daily.time[0]`; `run()` fresh, stale and missing as in task 56. *(US-12, US-13)*
 - [x] **59.** `scripts/build-data/fetch-weather.ts`: `mapOpenMeteo`, `buildWeatherFile`, `run`; one request for all nine cities. *(US-12, US-13)*
 - [x] **60.** `tests/scripts/rates.test.ts`: `toSig4` (property: relative error at most 5e-4, idempotent); `mapRates` throws unless `result === 'success'` and `TJS` is present; `prev` is the old `r` subset when `t` changed, the old `prev` when `t` is unchanged, absent on a first build; `run()` fresh, stale and missing. *(US-12, US-13)*
-- [ ] **61.** `scripts/build-data/fetch-rates.ts`: `toSig4`, `mapRates`, `buildRatesFile`, `run`. *(US-12, US-13)*
+- [x] **61.** `scripts/build-data/fetch-rates.ts`: `toSig4`, `mapRates`, `buildRatesFile`, `run`. *(US-12, US-13)*
 - [ ] **62.** `tests/scripts/weights.test.ts`: `buildWeightsFile` lists index = weather + rates, news, weather, rates; total = news + weather + rates; a missing file counts as 0; always `stale: false`. *(US-12)*
 - [ ] **63.** `scripts/build-data/build-weights.ts`: `buildWeightsFile`, `run`, reading sizes from disk after the other files. *(US-12)*
 - [ ] **64.** `tests/scripts/index.test.ts`: `exitCode(results)` is 1 only when none of the three fetchers returned `fresh`; a thrown fetcher counts as `missing`/`stale`; weights run after the three. *(US-12, US-13)*
