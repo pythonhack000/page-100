@@ -163,7 +163,7 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 - [x] **88.** `tests/pages/registry.test.ts`: add that `buildModules` now registers 100 and that its row 5 changes when `ctx.data().weather` changes. *(US-03)*
 - [x] **89.** `src/pages/registry.ts`: add the 100 module over `renderIndex`. *(US-03)*
 - [x] **90.** `src/main.ts`: drop the `p100` import and register only `[notFound, p666, ...buildModules(ctx)]`; on the keypad timeout, call `cityFromTimeout` before `timeoutExpired`, set `cityIndex` and navigate to 400 for a non-null result; keep `cityIndex` in memory only; pass `PageEnv` (`Date.now()`, `-new Date().getTimezoneOffset()`) from `ctx.env()`. *(US-03, US-06)*
-- [ ] **91.** `src/pages/p100.ts`: delete the old static `p100` export and its helpers now unused. *(US-03)*
+- [x] **91.** `src/pages/p100.ts`: delete the old static `p100` export and its helpers now unused. *(US-03)*
 - [ ] **92.** Check by hand in `npm run dev`, no file change: first screen shows TODAY strip values; 100 → 400 → 100 keeps the band; 401 then `3` and wait 2 s opens 400 with Bokhtar; 401 then `4 0 0` still navigates to 400; block the network and reload: strip shows `no signal`, 101 and 400 show `NO SIGNAL`; wait for a subpage change on a news page with more than 4 headlines. Report any failure as a new task. *(US-03 to US-07)*
 
 ---
