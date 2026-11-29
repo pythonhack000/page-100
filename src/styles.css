@@ -38,7 +38,8 @@
 
 @font-face {
   font-family: "Bedstead";
-  src: url("./assets/fonts/bedstead.otf") format("opentype");
+  /* ASCII subset of Bedstead in WOFF2: 4.4 KB instead of 126 KB (page text is sanitised to ASCII). */
+  src: url("./assets/fonts/bedstead.woff2") format("woff2");
   font-display: block;
 }
 
