@@ -5,8 +5,8 @@
  * context getters read values that main.ts owns, so the modules stay pure
  * and the registry is built once.
  *
- * Page 100 is not included here, and 101-109, 400, 401 and 500 are offline
- * modules until their real renderers exist.
+ * Page 100 is not included here. 101-109 use `renderNews`; 400, 401 and 500
+ * are offline modules until their real renderers exist.
  *
  * Pure: no DOM access, no timers.
  */
@@ -15,6 +15,7 @@ import type { SiteData, PageEnv } from '../data/types.ts';
 import type { PageModule } from '../nav/router.ts';
 import type { FastextDescriptor } from '../renderer/types.ts';
 import { renderOffline } from './offline.ts';
+import { newsSubpageCount, renderNews } from './p101_109.ts';
 import { renderCall } from './p777.ts';
 import { renderAbout } from './p888.ts';
 import { renderNotForBroadcast } from './p999.ts';
@@ -46,15 +47,13 @@ export function buildModules(ctx: SiteContext): PageModule[] {
   const modules: PageModule[] = [];
 
   for (const page of NEWS_PAGES) {
-    const next = page < 109 ? page + 1 : 101;
-    modules.push(
-      offlineModule(page, `NEWS  ${page}`, {
-        red: { page: 100, label: 'Index ' },
-        green: { page: next, label: 'Next  ' },
-        yellow: { page: 400, label: 'Wthr  ' },
-        cyan: { page: 500, label: 'Rates ' },
-      }),
-    );
+    modules.push({
+      pageNumber: page,
+      get subpageCount(): number {
+        return newsSubpageCount(page, ctx.data().news);
+      },
+      load: (subpage: number) => renderNews(page, subpage, ctx.data().news, ctx.env()),
+    });
   }
 
   modules.push(
