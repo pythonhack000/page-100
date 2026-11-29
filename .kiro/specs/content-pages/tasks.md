@@ -173,3 +173,47 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 - [x] **93.** `.kiro/hooks/vitest-on-save.kiro.hook`: runs `npx vitest run` when `src/**/*.ts` is saved. Writes no files, uses no network. Needs the format decision above. *(US-14)*
 - [x] **94.** `.kiro/hooks/check-sizes-on-save.kiro.hook`: runs `node --experimental-strip-types scripts/build-data/check-sizes.ts` when `public/data/*.json` is saved. Writes no files, uses no network. *(US-14)*
 - [x] **95.** `README.md`: one line per hook under "Built with Kiro". *(US-14)*
+
+
+---
+
+## Priority 4: fixes from the live data check
+
+Source: `docs/data-sources.md`, weather risks 1 and 2 and rates risk 1. Same rules as "How to work through this list": test task first, one file per task, probe-guarded suites for changes to existing modules (the probe is named in each test task), `npx vitest run` and `npx tsc --noEmit` green after every task. Nothing here touches news.
+
+### Decisions assumed in this section (change a task if you disagree)
+
+- **Labels are city-local (fix a).** `TODAY` is day 0 of that city's own forecast and `TOMORROW` is day 1, so each city's weekday labels follow its own date. At 00:40 in Dushanbe, Moscow shows its 29 Nov forecast as `TODAY`, which is right for Moscow. Only the weekday labels of days 2 to 4 are wrong today, because they are counted from Dushanbe's date.
+- **KZT is shown per 100 tenge (fix c), not with 4 decimals.** At 4 decimals the value ends at column 31 and touches the direction word at column 32 (`0.0202flat`). Per 100 tenge (the way UZS is per 1000 sum) gives `2.02` with the same 2 decimals, a 2 percent move changes the printed value by about 0.04, and no column moves. If you prefer 4 decimals, the direction word column must move for every row, which is a larger change.
+- **A dropped city renumbers the ones after it (fix b).** The picker numbers cities by their place in the file, so if Moscow (8) is dropped, Istanbul becomes 8 until the next good build. The picker already lists only the cities present.
+
+### 4A. Spec housekeeping (before the code tasks)
+
+- [x] **96.** `docs/page-content.md`: in "500 Exchange rates", change the KZT row to the per-100 form (`KZT   Kazakh tenge (100)      2.10 flat`, value for the fixture rates, decimal point at column 27, direction word at column 32). *(US-07, rates risk 1)*
+- [ ] **97.** `.kiro/specs/content-pages/requirements.md`: US-05 and US-12 say each city carries its own date (day labels follow the city's date); US-12 says a non-finite or missing value in a city other than the first drops that city and logs it, while a bad first city fails the fetch (stale as in US-13); US-07 table reads `KZT 2, per 100 tenge`. *(US-05, US-07, US-12)*
+- [ ] **98.** `.kiro/specs/content-pages/design.md`: section 2 `WeatherCity` gets an optional 7th element `date`; section 3.2 schema and byte table (about 14 bytes more per city); section 4.3 day labels computed from the city's date, falling back to `d`; section 4.5 `TJS_ROWS` KZT row `'Kazakh tenge (100)' 2 100`; section 7.3 `mapOpenMeteo` returns `dropped` and drops only non-first cities. *(US-05, US-07, US-12)*
+
+### 4B. Fix (a): per-city date in the weather file (weather risk 1)
+
+- [ ] **99.** `src/data/types.ts`: `WeatherCity` gains an optional 7th element `date: string` (`YYYY-MM-DD`, date of the city's day 0 in its own time zone). `WeatherFile.d` stays and means the first city's date; it is the fallback for files written before this change. Types only; `tsc` is the check. *(US-05)*
+- [ ] **100.** `tests/data/validate.test.ts`: add cases guarded by a probe ("does `parseWeather` accept a city with 7 elements?"): a 7-element city with `2026-11-29` is accepted and keeps its date; a 6-element city (old file) is still accepted; a 7th element that is not a string, `'tomorrow'`, `'2026-11-3'` and `'2026-13-45'` give `null`; 8 elements give `null`. Property: with the fixture cities given random valid dates, `parseWeather` returns a value that survives `JSON.parse(JSON.stringify(x))` and parses to an equal value. *(US-02, US-05)*
+- [ ] **101.** `src/data/validate.ts`: `readCity` accepts 6 or 7 elements; the 7th must match `/^\d{4}-\d{2}-\d{2}$/` and be a real calendar date; the returned tuple keeps it. Never throws. *(US-02, US-05)*
+- [ ] **102.** `tests/pages/fixtures/weather.json`: add a 7th element to each city. `d` stays `2026-11-29`; the first seven cities use `2026-11-29`; Moscow and Istanbul use `2026-11-28`. Keep the file under 2048 bytes. *(US-05)*
+- [ ] **103.** `tests/scripts/weather-map.test.ts` (part a): add cases guarded by a probe ("does a mapped city have 7 elements?"): each mapped city's 7th element is its own `daily.time[0]`; with a response where Moscow and Istanbul `daily.time[0]` is the day before Dushanbe's, those two get the earlier date and the rest equal `d`; `d` equals the first city's date; a missing or empty `daily.time[0]` on city 0 throws; nine cities with 14-character names, three-digit values, `-99` temperatures and dates serialise to at most 2000 bytes (`byteLength`). *(US-12)*
+- [ ] **104.** `scripts/build-data/fetch-weather.ts`: `mapCity` appends `daily.time[0]` as the city's date; it must be a `YYYY-MM-DD` string, otherwise the city is invalid. `d` stays the first city's date. *(US-12)*
+- [ ] **105.** `tests/pages/p400.test.ts`: add cases guarded by a probe ("does the weather fixture's Moscow city have a date?"): rows 9 and 10 read `TODAY` and `TOMORROW` for Dushanbe and for Moscow; rows 11 to 13 for Moscow (date one day before `d`) show the weekday one day earlier than Dushanbe's rows; a 6-element city uses `d`; Istanbul behaves like Moscow. Property: for any valid date and day index 2 or 3, the weekday label of a city with date + 1 day on index `i` equals the label of the city with that date on index `i + 1` (use `fc.date({ noInvalidDate: true })` and render through `renderWeather`). *(US-05)*
+- [ ] **106.** `src/pages/p400.ts`: `dayLabel` is computed from the chosen city's date (`city[6] ?? weather.d`) instead of `weather.d`. Index 0 and 1 stay `TODAY` and `TOMORROW`. *(US-05)*
+
+### 4C. Fix (b): one bad city drops only that city (weather risk 2)
+
+- [ ] **107.** `tests/scripts/weather-map.test.ts` (part b): add cases guarded by a probe ("does `mapOpenMeteo` return a `dropped` list?"): with `temperature_2m_min[4] = null` for Moscow, the result has 8 cities, Moscow is absent, the other names keep their order, Dushanbe is still first, and `dropped` names Moscow; the same for a `null` or string in `current.temperature_2m`, a short `daily` array, a `NaN` value and a `null` entry for one city; with no bad city `dropped` is empty. Dushanbe with any one of those faults throws. Property: for any set of bad indices in 1 to 8, the kept names equal the config names without them, in order, and `dropped` has one item per bad city. `run()` with a fake `fetchFn` and a temp directory: one bad non-first city gives `fresh` and a file with `stale: false` and 8 cities, and logs the dropped city (spy on `console.log`); Dushanbe bad with a previous file gives `stale` with the previous content kept, and with no previous file gives `missing`. *(US-12, US-13)*
+- [ ] **108.** `scripts/build-data/fetch-weather.ts`: `mapOpenMeteo` catches the error of any city other than index 0, skips that city and adds `<name>: <reason>` to a new `MappedWeather.dropped` list; city 0 still throws. The response-level checks (too few entries) still throw. `buildFresh` logs the dropped list like the existing fit drops. *(US-12, US-13)*
+
+### 4D. Fix (c): KZT moves the arrow on a 2 percent change (rates risk 1)
+
+- [ ] **109.** `tests/pages/p500.test.ts`: replace the two KZT assertions that assume 3 decimals (the docs-layout row `0.021` and the `TJS_ROWS` entry `['KZT', 3, 1]`) with cases guarded by a probe ("is the KZT `perUnits` 100?"): the `TJS_ROWS` entry is `['KZT', 2, 100]`; the docs-layout KZT row for the rates fixture reads `KZT   Kazakh tenge (100)      2.10 flat` with the point at column 27 and `flat` at column 32; with `r.TJS = 9.255`, `r.KZT = 458.1` and `prev.KZT = 450` (+1.8 percent) `rowDirection` is `down`, and with `prev.KZT = 466` (-1.7 percent) it is `up`; the TJS value is unchanged for a 0.1 percent move (flat). Property: for `TJS` in 5 to 15 and `KZT` in 300 to 700, a `prev` 2 percent above is `down` and 2 percent below is `up`, and the decimal point stays at column 27. *(US-07)*
+- [ ] **110.** `src/pages/p500.ts`: the KZT entry of `TJS_ROWS` becomes `{ code: 'KZT', name: 'Kazakh tenge (100)', decimals: 2, perUnits: 100 }`. *(US-07)*
+
+### 4E. Check
+
+- [ ] **111.** Check by hand, no file change: run `npm run build:data` and `node --experimental-strip-types scripts/build-data/check-sizes.ts` (exit 0, `weather.json` under 2048 bytes with the 7th element on every city); in `npm run dev` open 400, then 401 and `8` (Moscow): the weekday labels start one day before Dushanbe's between 00:00 and 02:00 Dushanbe time; page 500 shows `KZT` as `2.0x` with an arrow. Report any failure as a new task. Not covered here: the browser validator (`parseWeather`) still rejects a whole file if one city in it is malformed. The build now writes only good cities, so this stays unreachable unless the file is edited by hand. *(US-05, US-07, US-12)*

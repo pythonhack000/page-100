@@ -141,7 +141,7 @@ Data: public/data/rates.json from open.er-api.com. Base is TJS first (local read
 08 |EUR   Euro               11.82  down    | White
 09 |RUB   Russian rouble      0.137 flat    | White
 10 |CNY   Chinese yuan        1.51  up      | White
-11 |KZT   Kazakh tenge        0.021 flat    | White
+11 |KZT   Kazakh tenge (100)  2.10  flat    | White
 12 |UZS   Uzbek sum (1000)    0.86  down    | White
 13 |                                        | 
 14 |1 US DOLLAR IN                          | Cyan
