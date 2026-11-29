@@ -107,10 +107,14 @@ export interface NewsFile extends FileMeta { readonly feeds: readonly NewsFeed[]
 
 /** [max, min, code] */
 export type WeatherDay = readonly [number, number, number];
-/** [name, tempNow, windMs, humidity, codeNow, days x5] */
-export type WeatherCity = readonly [string, number, number, number, number, readonly WeatherDay[]];
+/**
+ * [name, tempNow, windMs, humidity, codeNow, days x5, date?]
+ * `date` is optional: 'YYYY-MM-DD', the date of the city's day 0 in its own time zone.
+ * Files written before this field existed have 6 elements; readers fall back to `WeatherFile.d`.
+ */
+export type WeatherCity = readonly [string, number, number, number, number, readonly WeatherDay[], date?: string];
 export interface WeatherFile extends FileMeta {
-  readonly d: string;                          // 'YYYY-MM-DD', date of day 0 in the first city's time zone
+  readonly d: string;                          // 'YYYY-MM-DD', date of day 0 of the first city; fallback for cities without a date
   readonly cities: readonly WeatherCity[];     // 1-9 entries, index 0 = default city
 }
 
@@ -165,18 +169,22 @@ Hard limit: 2048 bytes (US-12, `check-sizes.ts`). Builder target: 2000 bytes, wh
 ### 3.2 `weather.json`
 
 ```json
-{"v":1,"updated":"2026-11-29T15:30:00Z","stale":false,"d":"2026-11-29","cities":[["Dushanbe",7,3,61,0,[[11,2,0],[9,1,3],[4,-2,61],[3,-4,71],[6,-1,0]]]]}
+{"v":1,"updated":"2026-11-29T15:30:00Z","stale":false,"d":"2026-11-29","cities":[["Dushanbe",7,3,61,0,[[11,2,0],[9,1,3],[4,-2,61],[3,-4,71],[6,-1,0]],"2026-11-29"]]}
 ```
+
+Each city ends with its own date, the 7th array element: the `YYYY-MM-DD` date of that city's day 0 in its own time zone. `d` stays and equals the first city's date. It is the fallback for a city with only 6 elements (a file written before the date was added).
 
 | Part | Bytes |
 |------|-------|
 | Envelope including `d` | 90 |
 | One city: name (up to 14 characters) + 4 integers + 5 × `[max,min,code]` | 70 to 105 |
-| Nine cities | up to 90 + 9 × 105 = 1035 |
+| City date: `,"YYYY-MM-DD"` | 14 |
+| One city with its date | 84 to 119 |
+| Nine cities | up to 90 + 9 × 119 = 1161 |
 
-Planning figure for nine cities: about 900 bytes. All values are integers, so no decimal digits are stored. Temperatures are `Math.round` of Open-Meteo's °C, wind is `Math.round` of m/s, humidity is a whole percent. `fitWeather` drops cities from the end (never index 0) if the file exceeds 2000 bytes.
+Planning figure for nine cities: about 1030 bytes (about 900 before the per-city date). All values are integers, so no decimal digits are stored. Temperatures are `Math.round` of Open-Meteo's °C, wind is `Math.round` of m/s, humidity is a whole percent. `fitWeather` drops cities from the end (never index 0) if the file exceeds 2000 bytes.
 
-Day labels come from `d`: day 0 is `TODAY`, day 1 is `TOMORROW`, days 2 to 4 are `SUN`…`SAT` computed from `new Date(d + 'T12:00:00Z').getUTCDay() + offset`. The city order in the file is the order in `config.ts`, and the picker digits 1–9 index into it.
+Day labels come from the chosen city's own date, `city[6] ?? d`: day 0 is `TODAY`, day 1 is `TOMORROW`, days 2 to 4 are `SUN`…`SAT` computed from `new Date(date + 'T12:00:00Z').getUTCDay() + offset`. The city order in the file is the order in `config.ts`, and the picker digits 1–9 index into it.
 
 ### 3.3 `rates.json`
 
@@ -286,6 +294,8 @@ export function renderWeather(weather: WeatherFile | null, cityIndex: number, en
 
 `conditionOf` implements the table in US-05 (0–2 sun; 3, 45–48 cloud; 51–67 rain; 71–77 snow; 80–82 rain; 85–86 snow; 95–99 rain; other cloud). `cityIndex` outside the file's city list is replaced by 0.
 
+Day labels on rows 9–13 are computed from the chosen city's own date, `city[6] ?? weather.d`, not from `weather.d` alone. Index 0 is `TODAY`, index 1 is `TOMORROW`, indexes 2 to 4 are weekday abbreviations counted from that date. A city with only 6 elements falls back to `weather.d`. Each city's labels follow its own calendar, so Moscow can read one weekday earlier than Dushanbe shortly after midnight in Dushanbe.
+
 Column map, from the docs example:
 
 | Row | Content | Columns |
@@ -376,7 +386,7 @@ Rows follow docs section 100. The existing contents rows move from 7–11 to 10�
 ```ts
 export interface RateRowSpec { readonly code: string; readonly name: string; readonly decimals: number; readonly perUnits: number; }
 export const TJS_ROWS: readonly RateRowSpec[];
-// USD 'US dollar' 2 1 | EUR 'Euro' 2 1 | RUB 'Russian rouble' 3 1 | CNY 'Chinese yuan' 2 1 | KZT 'Kazakh tenge' 3 1 | UZS 'Uzbek sum (1000)' 2 1000
+// USD 'US dollar' 2 1 | EUR 'Euro' 2 1 | RUB 'Russian rouble' 3 1 | CNY 'Chinese yuan' 2 1 | KZT 'Kazakh tenge (100)' 2 100 | UZS 'Uzbek sum (1000)' 2 1000
 export const USD_PAIRS: readonly string[];   // ['EUR','GBP','JPY','TRY','INR','AED']
 
 export function tjsPer(table: Readonly<Record<string, number>>, code: string): number | null;  // r.TJS / r[code]; USD -> r.TJS; missing -> null
@@ -386,7 +396,7 @@ export function formatRateRow(spec: RateRowSpec, r: RatesFile): RowSpec;
 export function renderRates(rates: RatesFile | null, env: PageEnv): TeletextPage;
 ```
 
-`perUnits` multiplies the TJS value before formatting (UZS per 1000 sum). Row column map from the docs example: code at column 0, name at column 6, the decimal point at column 27 (integer part right-aligned to end at column 26), decimals from column 28, direction word at column 32. The word is Green for `up`, Red for `down`, White for `flat`; the rest of the row is White. `---` is written starting at column 26.
+`perUnits` multiplies the TJS value before formatting (KZT per 100 tenge, UZS per 1000 sum). KZT is per 100 so that it prints with 2 decimals and the value ends at column 30, clear of the direction word at column 32. Row column map from the docs example: code at column 0, name at column 6, the decimal point at column 27 (integer part right-aligned to end at column 26), decimals from column 28, direction word at column 32. The word is Green for `up`, Red for `down`, White for `flat`; the rest of the row is White. `---` is written starting at column 26.
 
 `up` or `down` is decided by comparing the formatted strings of the current and `prev` values, so a change below the printed precision is `flat`. No `prev`, or no `prev[code]`, gives `flat`.
 
@@ -616,11 +626,14 @@ https://api.open-meteo.com/v1/forecast?latitude=<lat,lat,…>&longitude=<lon,lon
 ```
 
 ```ts
-export function mapOpenMeteo(json: unknown, cities: readonly CityConfig[]): { d: string; cities: WeatherCity[] };  // throws on any missing or non-finite value
-export function buildWeatherFile(mapped: { d: string; cities: WeatherCity[] }, updated: string): WeatherFile;
+export interface MappedWeather { d: string; cities: WeatherCity[]; dropped: string[]; }   // dropped: '<name>: <reason>'
+export function mapOpenMeteo(json: unknown, cities: readonly CityConfig[]): MappedWeather;
+export function buildWeatherFile(mapped: MappedWeather, updated: string): WeatherFile;
 ```
 
-A response for several coordinates is an array, one object per city, in request order; a single coordinate returns one object, and `mapOpenMeteo` accepts both. `d` is `daily.time[0]` of the first city.
+A response for several coordinates is an array, one object per city, in request order; a single coordinate returns one object, and `mapOpenMeteo` accepts both. Each mapped city ends with its own `daily.time[0]` as its date (7th element), which must be a `YYYY-MM-DD` string. `d` is the first city's date.
+
+Failure handling: a missing or non-finite value, or an invalid date, in any city other than index 0 drops that city only. The others keep their order, and the reason is added to `dropped` as `<name>: <reason>`. `buildFresh` logs `dropped` the same way it logs `fitWeather` drops. The same fault in city 0 (the default city) throws, so the fetch fails and the previous file is kept as stale (US-13). Response-level faults (not an array or object, too few entries for the requested cities) also throw.
 
 **`fetch-rates.ts`**
 

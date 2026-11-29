@@ -191,7 +191,7 @@ Source: `docs/data-sources.md`, weather risks 1 and 2 and rates risk 1. Same rul
 
 - [x] **96.** `docs/page-content.md`: in "500 Exchange rates", change the KZT row to the per-100 form (`KZT   Kazakh tenge (100)      2.10 flat`, value for the fixture rates, decimal point at column 27, direction word at column 32). *(US-07, rates risk 1)*
 - [x] **97.** `.kiro/specs/content-pages/requirements.md`: US-05 and US-12 say each city carries its own date (day labels follow the city's date); US-12 says a non-finite or missing value in a city other than the first drops that city and logs it, while a bad first city fails the fetch (stale as in US-13); US-07 table reads `KZT 2, per 100 tenge`. *(US-05, US-07, US-12)*
-- [ ] **98.** `.kiro/specs/content-pages/design.md`: section 2 `WeatherCity` gets an optional 7th element `date`; section 3.2 schema and byte table (about 14 bytes more per city); section 4.3 day labels computed from the city's date, falling back to `d`; section 4.5 `TJS_ROWS` KZT row `'Kazakh tenge (100)' 2 100`; section 7.3 `mapOpenMeteo` returns `dropped` and drops only non-first cities. *(US-05, US-07, US-12)*
+- [x] **98.** `.kiro/specs/content-pages/design.md`: section 2 `WeatherCity` gets an optional 7th element `date`; section 3.2 schema and byte table (about 14 bytes more per city); section 4.3 day labels computed from the city's date, falling back to `d`; section 4.5 `TJS_ROWS` KZT row `'Kazakh tenge (100)' 2 100`; section 7.3 `mapOpenMeteo` returns `dropped` and drops only non-first cities. *(US-05, US-07, US-12)*
 
 ### 4B. Fix (a): per-city date in the weather file (weather risk 1)
 
