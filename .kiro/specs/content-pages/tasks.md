@@ -105,7 +105,7 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 ### 2B. Pipeline scripts (US-12, US-13)
 
 - [x] **47.** `scripts/build-data/config.ts`: constants and lists from design 7.1 (cities with latitude and longitude, news feeds with neutral `sec`/`src` labels unless the decision above says otherwise, `RATES_URL`, `RATE_CODES`, `PREV_CODES`, limits). Erasable TypeScript only, `.ts` import extensions. *(US-12)*
-- [ ] **48.** `tests/scripts/check-sizes.test.ts`: `findOversize` passes 2047 and flags 2048 with name and size; empty list gives none. *(US-12)*
+- [x] **48.** `tests/scripts/check-sizes.test.ts`: `findOversize` passes 2047 and flags 2048 with name and size; empty list gives none. *(US-12)*
 - [ ] **49.** `scripts/build-data/check-sizes.ts`: `findOversize` plus the CLI, guarded by the entry-point check. Exits 1 and prints `<name> <bytes>` per violation, 0 otherwise. Verify `node --experimental-strip-types scripts/build-data/check-sizes.ts` runs on an empty `public/data/`. *(US-12)*
 - [ ] **50.** `tests/scripts/text.test.ts`: `cleanText` order (CDATA, tags, entities incl. numeric and hex, leftover `<` `>`), typographic characters to ASCII, case unchanged; `truncateAtWord` at 120, a single word over 120 is cut at 120. Properties: `cleanText` never contains `<` or `>` and is idempotent; `truncateAtWord(cleanText(s), 120)` is at most 120 characters and a prefix of the cleaned text. *(US-12)*
 - [ ] **51.** `scripts/build-data/text.ts`: `cleanText`, `truncateAtWord`. *(US-12)*
