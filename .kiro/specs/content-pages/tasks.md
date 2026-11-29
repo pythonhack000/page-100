@@ -195,7 +195,7 @@ Source: `docs/data-sources.md`, weather risks 1 and 2 and rates risk 1. Same rul
 
 ### 4B. Fix (a): per-city date in the weather file (weather risk 1)
 
-- [ ] **99.** `src/data/types.ts`: `WeatherCity` gains an optional 7th element `date: string` (`YYYY-MM-DD`, date of the city's day 0 in its own time zone). `WeatherFile.d` stays and means the first city's date; it is the fallback for files written before this change. Types only; `tsc` is the check. *(US-05)*
+- [x] **99.** `src/data/types.ts`: `WeatherCity` gains an optional 7th element `date: string` (`YYYY-MM-DD`, date of the city's day 0 in its own time zone). `WeatherFile.d` stays and means the first city's date; it is the fallback for files written before this change. Types only; `tsc` is the check. *(US-05)*
 - [ ] **100.** `tests/data/validate.test.ts`: add cases guarded by a probe ("does `parseWeather` accept a city with 7 elements?"): a 7-element city with `2026-11-29` is accepted and keeps its date; a 6-element city (old file) is still accepted; a 7th element that is not a string, `'tomorrow'`, `'2026-11-3'` and `'2026-13-45'` give `null`; 8 elements give `null`. Property: with the fixture cities given random valid dates, `parseWeather` returns a value that survives `JSON.parse(JSON.stringify(x))` and parses to an equal value. *(US-02, US-05)*
 - [ ] **101.** `src/data/validate.ts`: `readCity` accepts 6 or 7 elements; the 7th must match `/^\d{4}-\d{2}-\d{2}$/` and be a real calendar date; the returned tuple keeps it. Never throws. *(US-02, US-05)*
 - [ ] **102.** `tests/pages/fixtures/weather.json`: add a 7th element to each city. `d` stays `2026-11-29`; the first seven cities use `2026-11-29`; Moscow and Istanbul use `2026-11-28`. Keep the file under 2048 bytes. *(US-05)*

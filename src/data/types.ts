@@ -14,10 +14,14 @@ export interface NewsFile extends FileMeta { readonly feeds: readonly NewsFeed[]
 
 /** [max, min, code] */
 export type WeatherDay = readonly [number, number, number];
-/** [name, tempNow, windMs, humidity, codeNow, days x5] */
-export type WeatherCity = readonly [string, number, number, number, number, readonly WeatherDay[]];
+/**
+ * [name, tempNow, windMs, humidity, codeNow, days x5, date?]
+ * `date` is optional: 'YYYY-MM-DD', the date of the city's day 0 in its own time zone.
+ * Files written before this field existed have 6 elements; use `WeatherFile.d` for them.
+ */
+export type WeatherCity = readonly [string, number, number, number, number, readonly WeatherDay[], date?: string];
 export interface WeatherFile extends FileMeta {
-  readonly d: string;                          // 'YYYY-MM-DD', date of day 0 in the first city's time zone
+  readonly d: string;                          // 'YYYY-MM-DD', date of day 0 in the first city's time zone; fallback for 6-element cities
   readonly cities: readonly WeatherCity[];     // 1-9 entries, index 0 = default city
 }
 
