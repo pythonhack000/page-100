@@ -154,7 +154,7 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 - [x] **82.** `tests/pages/p500.test.ts`: docs layout row by row with the rates fixture; `tjsPer` for `USD`, a normal code and a missing code (`null`); `formatRate` with `---`; direction `up`, `down`, `flat`, flat when the printed values match though raw values differ, flat when `prev` or `prev[code]` is missing; direction word colours Green, Red, White; decimal point at column 27 for every value (property over `fc.double({ min: 0.001, max: 99_999, noNaN: true })`); second table `EUR 0.92 GBP 0.79 JPY 151.2` and `TRY 34.1 INR 84.3 AED 3.67`, missing code prints `---`; stale line row 21; `null` renders offline `RATES  500`; Fastext red 100, green 101, yellow 400, cyan 888. *(US-07)*
 - [x] **83.** `src/pages/p500.ts`: `TJS_ROWS`, `USD_PAIRS`, `tjsPer`, `formatRate`, `rowDirection`, `formatRateRow`, `renderRates`. *(US-07)*
 - [x] **84.** `tests/pages/registry.test.ts`: add 500 with fixture data shows the USD row `10.94`. *(US-07)*
-- [ ] **85.** `src/pages/registry.ts`: swap 500 to `renderRates`. *(US-07)*
+- [x] **85.** `src/pages/registry.ts`: swap 500 to `renderRates`. *(US-07)*
 
 ### 2G. Index page 100 and the TODAY strip (US-03)
 
