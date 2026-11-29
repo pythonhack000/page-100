@@ -15,6 +15,8 @@ import type { WeatherCity, WeatherDay, WeatherFile } from '../../src/data/types.
 export interface MappedWeather {
   readonly d: string;
   readonly cities: WeatherCity[];
+  // '<name>: <reason>' for each city other than the first that was skipped.
+  readonly dropped: string[];
 }
 
 type FetchLike = (url: string, init?: { readonly signal?: AbortSignal }) => Promise<Response>;
@@ -102,7 +104,22 @@ export function mapOpenMeteo(json: unknown, cities: readonly CityConfig[]): Mapp
     throw new Error(`weather: expected ${cities.length} cities, got ${entries.length}`);
   }
 
-  const mapped = cities.map((config, i) => mapCity(entries[i], config));
+  // City 0 is the default city: any fault in it throws, so the fetch fails.
+  // Any other city with a fault is skipped and reported in `dropped`.
+  const mapped: WeatherCity[] = [];
+  const dropped: string[] = [];
+  cities.forEach((config, i) => {
+    if (i === 0) {
+      mapped.push(mapCity(entries[i], config));
+      return;
+    }
+    try {
+      mapped.push(mapCity(entries[i], config));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      dropped.push(`${config.name}: ${reason}`);
+    }
+  });
 
   const first = requireRecord(entries[0], 'first city');
   const time = requireRecord(first['daily'], 'first city daily')['time'];
@@ -111,7 +128,7 @@ export function mapOpenMeteo(json: unknown, cities: readonly CityConfig[]): Mapp
     throw new Error('weather: first city daily.time[0] is missing');
   }
 
-  return { d, cities: mapped };
+  return { d, cities: mapped, dropped };
 }
 
 export function buildWeatherFile(mapped: MappedWeather, updated: string): WeatherFile {
@@ -139,7 +156,11 @@ async function buildFresh(fetchFn: FetchLike, now: Date): Promise<WeatherFile> {
     fetchFn(String(input), init?.signal ? { signal: init.signal } : undefined);
   const body = await fetchText(buildUrl(CITIES), FETCH_TIMEOUT_MS, adapted);
   const json: unknown = JSON.parse(body);
-  const built = buildWeatherFile(mapOpenMeteo(json, CITIES), isoSeconds(now));
+  const mapped = mapOpenMeteo(json, CITIES);
+  if (mapped.dropped.length > 0) {
+    console.log(`weather: dropped ${mapped.dropped.join('; ')}`);
+  }
+  const built = buildWeatherFile(mapped, isoSeconds(now));
   const fitted = fitWeather(built);
   if (fitted.dropped.length > 0) {
     console.log(`weather: dropped ${fitted.dropped.join('; ')}`);

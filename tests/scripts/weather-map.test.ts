@@ -415,11 +415,12 @@ describe.runIf(subject !== null)('fetch-weather', () => {
         ).toThrow();
       });
 
-      it('throws when any one city in the array is broken', () => {
+      it('throws when the first city in the array is broken', () => {
+        // Only city 0 (the default city) throws; other cities are dropped (task 108).
         const response = omArray(9);
-        const broken = response[6];
+        const broken = response[0];
         if (broken === undefined) {
-          throw new Error('fixture has no seventh city');
+          throw new Error('fixture has no first city');
         }
         broken.current.temperature_2m = undefined;
         expect(() => mod().mapOpenMeteo(response, CITIES)).toThrow();
@@ -549,12 +550,13 @@ describe.runIf(subject !== null)('fetch-weather', () => {
       expect(readWeather()).toEqual({ ...previousFile, stale: true });
     });
 
-    it('goes stale when the response has a missing value', async () => {
+    it('goes stale when the first city has a missing value', async () => {
+      // Only city 0 (the default city) fails the fetch; other cities are dropped (task 108).
       writeFileSync(weatherPath, JSON.stringify(previousFile));
       const response = omArray(9);
-      const broken = response[3];
+      const broken = response[0];
       if (broken === undefined) {
-        throw new Error('fixture has no fourth city');
+        throw new Error('fixture has no first city');
       }
       broken.current.wind_speed_10m = undefined;
       const result = await mod().run({ fetchFn: respondJson(200, response), dir, now: NOW });
