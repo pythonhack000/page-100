@@ -5,7 +5,7 @@
  * context getters read values that main.ts owns, so the modules stay pure
  * and the registry is built once.
  *
- * Page 100 is not included here. 101-109 use `renderNews`, 400 uses
+ * 100 uses `renderIndex`, 101-109 use `renderNews`, 400 uses
  * `renderWeather`, 401 uses `renderCityPicker` and 500 uses `renderRates`.
  *
  * Pure: no DOM access, no timers.
@@ -13,6 +13,7 @@
 
 import type { SiteData, PageEnv } from '../data/types.ts';
 import type { PageModule } from '../nav/router.ts';
+import { renderIndex } from './p100.ts';
 import { newsSubpageCount, renderNews } from './p101_109.ts';
 import { renderWeather } from './p400.ts';
 import { renderCityPicker } from './p401.ts';
@@ -31,9 +32,18 @@ export interface SiteContext {
 
 const NEWS_PAGES = [101, 102, 103, 104, 105, 106, 107, 108, 109] as const;
 
-/** Modules for 101-109, 400, 401, 500, 777, 888 and 999. */
+/** Modules for 100, 101-109, 400, 401, 500, 777, 888 and 999. */
 export function buildModules(ctx: SiteContext): PageModule[] {
-  const modules: PageModule[] = [];
+  const modules: PageModule[] = [
+    {
+      pageNumber: 100,
+      subpageCount: 1,
+      load: () => {
+        const { weather, rates } = ctx.data();
+        return renderIndex(weather, rates, ctx.city(), ctx.env());
+      },
+    },
+  ];
 
   for (const page of NEWS_PAGES) {
     modules.push({
