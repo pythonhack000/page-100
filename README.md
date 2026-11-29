@@ -42,6 +42,11 @@ npm run build   # production build into dist/
 
 The `.kiro/` directory holds the project's steering files (product, tech, structure, teletext rules) and one spec per feature (requirements, design, tasks). Kiro wrote the specs and the feature code from them. Claude Code was used alongside it for review, test fixes, build tooling and the visual layer around the screen (`src/styles.css`, `src/fx/`).
 
+Two hooks in `.kiro/hooks/` run on save:
+
+- `vitest-on-save.kiro.hook` runs `npx vitest run` when a file matching `src/**/*.ts` is saved.
+- `check-sizes-on-save.kiro.hook` runs `node --experimental-strip-types scripts/build-data/check-sizes.ts` when a file matching `public/data/*.json` is saved, and fails if any file is 2048 bytes or larger.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
