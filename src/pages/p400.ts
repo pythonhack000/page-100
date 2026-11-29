@@ -96,7 +96,7 @@ function signedTemp(n: number): string {
   return `${n < 0 ? '-' : '+'}${Math.abs(n)}`;
 }
 
-/** TODAY, TOMORROW, then the weekday of day `index` counted from `d`. */
+/** TODAY, TOMORROW, then the weekday of day `index` counted from the city's date `d`. */
 function dayLabel(d: string, index: number): string {
   if (index === 0) return 'TODAY';
   if (index === 1) return 'TOMORROW';
@@ -156,7 +156,7 @@ export function renderWeather(
   days.slice(0, 5).forEach((day, i) => {
     const [max, min, dayCode] = day;
     const condition = conditionOf(dayCode);
-    const label = dayLabel(weather.d, i).padEnd(10);
+    const label = dayLabel(city[6] ?? weather.d, i).padEnd(10);
     const text = `${label}max ${signedTemp(max).padStart(3)}   min ${signedTemp(min).padStart(3)}   ${condition}`;
     rows.set(9 + i, textRow(text, FORECAST_COLOURS[condition]));
   });

@@ -125,6 +125,17 @@ function weatherWith(
   return { ...FIXTURE, ...patch, cities };
 }
 
+/**
+ * Fixture with the given `d` and every city reduced to 6 elements, so the
+ * labels fall back to `d` (a city's own date wins over `d`).
+ */
+function weatherFromD(d: string): Weather {
+  const cities = FIXTURE.cities.map(
+    (c): City => [c[0], c[1], c[2], c[3], c[4], c[5]],
+  );
+  return weatherWith({ d }, cities);
+}
+
 /** One city whose current code and all five day codes are `code`. */
 function uniformCity(code: number): City {
   const days: Day[] = [];
@@ -186,7 +197,7 @@ describe.runIf(subject !== null)('p400', () => {
     // rendering here would throw while the module is missing.
     let g: Grid;
     beforeAll(() => {
-      g = render(weatherWith({ d: DOCS_DATE })).grid;
+      g = render(weatherFromD(DOCS_DATE)).grid;
     });
 
     it('header reads P400', () => {
@@ -253,14 +264,14 @@ describe.runIf(subject !== null)('p400', () => {
   describe('day labels', () => {
     it('come from d: TODAY, TOMORROW, then weekdays', () => {
       // 2026-11-29 is a Sunday, so days 2-4 are Tuesday to Thursday.
-      const g = render(weatherWith({ d: '2026-11-29' })).grid;
+      const g = render(weatherFromD('2026-11-29')).grid;
       const labels = [9, 10, 11, 12, 13].map((row) => rowText(g, row).slice(0, 10).trim());
       expect(labels).toEqual(['TODAY', 'TOMORROW', 'TUE', 'WED', 'THU']);
     });
 
     it('follow a different d', () => {
       // 2026-11-28 is a Saturday, so days 2-4 are Monday to Wednesday.
-      const g = render(weatherWith({ d: '2026-11-28' })).grid;
+      const g = render(weatherFromD('2026-11-28')).grid;
       const labels = [11, 12, 13].map((row) => rowText(g, row).slice(0, 10).trim());
       expect(labels).toEqual(['MON', 'TUE', 'WED']);
     });
