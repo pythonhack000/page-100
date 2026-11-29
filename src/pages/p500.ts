@@ -35,7 +35,7 @@ export const TJS_ROWS: readonly RateRowSpec[] = [
   { code: 'EUR', name: 'Euro', decimals: 2, perUnits: 1 },
   { code: 'RUB', name: 'Russian rouble', decimals: 3, perUnits: 1 },
   { code: 'CNY', name: 'Chinese yuan', decimals: 2, perUnits: 1 },
-  { code: 'KZT', name: 'Kazakh tenge', decimals: 3, perUnits: 1 },
+  { code: 'KZT', name: 'Kazakh tenge (100)', decimals: 2, perUnits: 100 },
   { code: 'UZS', name: 'Uzbek sum (1000)', decimals: 2, perUnits: 1000 },
 ];
 

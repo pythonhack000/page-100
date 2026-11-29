@@ -212,7 +212,7 @@ Source: `docs/data-sources.md`, weather risks 1 and 2 and rates risk 1. Same rul
 ### 4D. Fix (c): KZT moves the arrow on a 2 percent change (rates risk 1)
 
 - [x] **109.** `tests/pages/p500.test.ts`: replace the two KZT assertions that assume 3 decimals (the docs-layout row `0.021` and the `TJS_ROWS` entry `['KZT', 3, 1]`) with cases guarded by a probe ("is the KZT `perUnits` 100?"): the `TJS_ROWS` entry is `['KZT', 2, 100]`; the docs-layout KZT row for the rates fixture reads `KZT   Kazakh tenge (100)      2.10 flat` with the point at column 27 and `flat` at column 32; with `r.TJS = 9.255`, `r.KZT = 458.1` and `prev.KZT = 450` (+1.8 percent) `rowDirection` is `down`, and with `prev.KZT = 466` (-1.7 percent) it is `up`; the TJS value is unchanged for a 0.1 percent move (flat). Property: for `TJS` in 5 to 15 and `KZT` in 300 to 700, a `prev` 2 percent above is `down` and 2 percent below is `up`, and the decimal point stays at column 27. *(US-07)*
-- [ ] **110.** `src/pages/p500.ts`: the KZT entry of `TJS_ROWS` becomes `{ code: 'KZT', name: 'Kazakh tenge (100)', decimals: 2, perUnits: 100 }`. *(US-07)*
+- [x] **110.** `src/pages/p500.ts`: the KZT entry of `TJS_ROWS` becomes `{ code: 'KZT', name: 'Kazakh tenge (100)', decimals: 2, perUnits: 100 }`. *(US-07)*
 
 ### 4E. Check
 
