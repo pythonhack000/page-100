@@ -126,7 +126,7 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 
 ### 2C. Text helpers for the page tasks
 
-- [ ] **66.** `tests/pages/text.test.ts` (part 2): `wrapWords`; `wrapHeadline` gives at most 3 lines of at most 40 characters, no mid-word cut, the third line ends at a whole word plus `...`, a word over 40 is cut at 37 plus `...`; `formatTemp` for 7, -2, 0 (`+7C`, `-2C`, `+0C`). Properties: `wrapHeadline` over `fc.string({ unit: 'binary' })` and `fc.fullUnicodeString()` keeps every line at 40 or fewer characters, no line starts or ends with a space, and when no `...` is present `lines.join(' ') === sanitise(s)`; `formatTemp` over integers -99..99 matches `/^[+-]\d{1,2}C$/` and parses back. *(US-04, US-05)*
+- [x] **66.** `tests/pages/text.test.ts` (part 2): `wrapWords`; `wrapHeadline` gives at most 3 lines of at most 40 characters, no mid-word cut, the third line ends at a whole word plus `...`, a word over 40 is cut at 37 plus `...`; `formatTemp` for 7, -2, 0 (`+7C`, `-2C`, `+0C`). Properties: `wrapHeadline` over `fc.string({ unit: 'binary' })` and `fc.fullUnicodeString()` keeps every line at 40 or fewer characters, no line starts or ends with a space, and when no `...` is present `lines.join(' ') === sanitise(s)`; `formatTemp` over integers -99..99 matches `/^[+-]\d{1,2}C$/` and parses back. *(US-04, US-05)*
 - [ ] **67.** `src/pages/text.ts`: add `wrapWords`, `wrapHeadline`, `formatTemp`. *(US-04, US-05)*
 
 ### 2D. News pages 101–109 (US-04)
