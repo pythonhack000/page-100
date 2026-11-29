@@ -13,6 +13,7 @@ import type { Grid, TeletextPage } from '../../src/renderer/types.ts';
 import weightsRaw from './fixtures/weights.json?raw';
 import newsRaw from './fixtures/news.json?raw';
 import weatherRaw from './fixtures/weather.json?raw';
+import ratesRaw from './fixtures/rates.json?raw';
 
 // ---------------------------------------------------------------------------
 // Local interfaces for the subject
@@ -55,10 +56,19 @@ interface NewsFileShape {
   readonly feeds: readonly NewsFeedShape[];
 }
 
+interface RatesFileShape {
+  readonly v: 1;
+  readonly updated: string;
+  readonly stale: boolean;
+  readonly t: number;
+  readonly r: Readonly<Record<string, number>>;
+  readonly prev?: Readonly<Record<string, number>>;
+}
+
 interface SiteData {
   readonly news: NewsFileShape | null;
   readonly weather: WeatherFileShape | null;
-  readonly rates: null;
+  readonly rates: RatesFileShape | null;
   readonly weights: WeightsFile | null;
 }
 
@@ -96,6 +106,8 @@ const WEIGHTS = JSON.parse(weightsRaw) as WeightsFile; // fixture file, shape fi
 const NEWS = JSON.parse(newsRaw) as NewsFileShape; // fixture file, shape fixed by task 5
 
 const WEATHER = JSON.parse(weatherRaw) as WeatherFileShape; // fixture file, shape fixed by task 6
+
+const RATES = JSON.parse(ratesRaw) as RatesFileShape; // fixture file, shape fixed by the rates fixture task
 
 const NULL_DATA: SiteData = { news: null, weather: null, rates: null, weights: null };
 
@@ -182,6 +194,20 @@ const weatherWired = ((): boolean => {
   fake.set({ ...NULL_DATA, weather: WEATHER });
   const mod = subject.buildModules(fake.ctx).find((m) => m.pageNumber === 400);
   return mod !== undefined && rowText(mod.load(1).grid, 5).includes('NOW');
+})();
+
+/**
+ * Probe: does 500 already render the USD row from the rates fixture? The
+ * rates test below stays dormant until task 85 swaps in renderRates.
+ */
+const ratesWired = ((): boolean => {
+  if (subject === null) {
+    return false;
+  }
+  const fake = makeCtx();
+  fake.set({ ...NULL_DATA, rates: RATES });
+  const mod = subject.buildModules(fake.ctx).find((m) => m.pageNumber === 500);
+  return mod !== undefined && rowText(mod.load(1).grid, 7).includes('10.94');
 })();
 
 // ---------------------------------------------------------------------------
@@ -438,6 +464,18 @@ describe.runIf(subject !== null)('buildModules', () => {
       fake.set(NULL_DATA);
       expect(rowText(find(modules, 400).load(1).grid, 5).trim()).toBe('NO SIGNAL');
       expect(rowText(find(modules, 401).load(1).grid, 5).trim()).toBe('NO SIGNAL');
+    });
+  });
+
+  describe.runIf(ratesWired)('rates page with data (US-07)', () => {
+    it('500 shows the USD row with 10.94', () => {
+      const fake = makeCtx();
+      fake.set({ ...NULL_DATA, rates: RATES });
+      const page = find(build(fake.ctx), 500).load(1);
+      expect(rowText(page.grid, 0).slice(0, 4)).toBe('P500');
+      expect(rowText(page.grid, 1)).toContain('RATES  500');
+      expect(rowText(page.grid, 7)).toContain('USD');
+      expect(rowText(page.grid, 7)).toContain('10.94');
     });
   });
 
