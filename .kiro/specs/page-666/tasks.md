@@ -14,7 +14,7 @@ Test-first. Tests go in `tests/pages/` and `tests/nav/`. Run `npx vitest run` af
 
 - [x] **6.** `tests/nav/dial.test.ts` + `src/nav/dial.ts` `formatDial`: `('', 100) → 'P100'`, `('6', 100) → 'P6--'`, `('66', 100) → 'P66-'`. *(US-02)*
 - [x] **7.** `updateKeypadDisplay` in `src/main.ts` writes `formatDial` into row 0 columns 0–3; timeout and reset restore the current page. *(US-02)*
-- [ ] **8.** Not-found header shows the requested number; test with 123 and 999. *(US-03)*
+- [x] **8.** Not-found header shows the requested number; test with 123 and 999. *(US-03)*
 
 ## Check by hand
 

@@ -24,6 +24,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import * as fc from 'fast-check';
+import { loadIfPresent } from '../helpers/when-present.ts';
 import {
   createRegistry,
   initialRouterState,
@@ -635,5 +637,222 @@ describe('state immutability', () => {
     advance(state, registry);
     // Assert
     expect(state.subpageIndex).toBe(originalSubpage);
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Not-found header and page 999 routing — US-01 of
+// .kiro/specs/content-pages/requirements.md (content-pages task 8)
+//
+// These cases describe behaviour that src/nav/router.ts gains in task 9.
+// Each group is guarded by a probe, so it stays dormant until the router
+// supports the behaviour it tests. The probes use a local interface instead of
+// the router's own types, so `tsc --noEmit` stays green before task 9.
+// ---------------------------------------------------------------------------
+
+interface ModuleLike {
+  readonly pageNumber: number;
+  readonly subpageCount: number;
+  readonly load: (subpage: number, requested?: number) => TeletextPage;
+}
+
+interface NavigateOptionsLike {
+  readonly unlocked?: ReadonlySet<number>;
+}
+
+interface RouterStateLike {
+  readonly currentPage: number;
+  readonly subpageIndex: number;
+}
+
+interface ResultLike {
+  readonly state: RouterStateLike;
+  readonly page: TeletextPage;
+}
+
+interface RouterSubject {
+  readonly createRegistry: (
+    modules: readonly ModuleLike[],
+  ) => ReadonlyMap<number, ModuleLike>;
+  readonly initialRouterState: (startPage: number) => RouterStateLike;
+  readonly navigateTo: (
+    state: RouterStateLike,
+    registry: ReadonlyMap<number, ModuleLike>,
+    pageNumber: number,
+    options?: NavigateOptionsLike,
+  ) => ResultLike;
+  readonly currentPage?: (
+    state: RouterStateLike,
+    registry: ReadonlyMap<number, ModuleLike>,
+  ) => TeletextPage;
+}
+
+const subject = await loadIfPresent<RouterSubject>('/src/nav/router.ts');
+
+const NOT_FOUND_LABEL = 'not-found';
+const UNLOCKED: ReadonlySet<number> = new Set([999]);
+const LOCKED: ReadonlySet<number> = new Set();
+
+function makeSentinel(onLoad?: (requested: number | undefined) => void): ModuleLike {
+  return {
+    pageNumber: 0,
+    subpageCount: 1,
+    load: (_subpage: number, requested?: number) => {
+      onLoad?.(requested);
+      return makePage(NOT_FOUND_LABEL);
+    },
+  };
+}
+
+function isSentinelPage(page: TeletextPage): boolean {
+  return page.plainText[0] === NOT_FOUND_LABEL;
+}
+
+/** True when createRegistry accepts a module numbered 999. */
+function accepts999(s: RouterSubject): boolean {
+  try {
+    s.createRegistry([makeSentinel(), makeModule(999)]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when load receives the requested number as its second argument. */
+function passesRequested(s: RouterSubject): boolean {
+  let seen: number | undefined;
+  const registry = s.createRegistry([makeSentinel((r) => { seen = r; })]);
+  s.navigateTo(s.initialRouterState(100), registry, 123);
+  return seen === 123;
+}
+
+/** True when 999 resolves its module once `unlocked` contains 999. */
+function honoursUnlock(s: RouterSubject): boolean {
+  if (!accepts999(s)) {
+    return false;
+  }
+  const registry = s.createRegistry([makeSentinel(), makeModule(999)]);
+  const result = s.navigateTo(s.initialRouterState(100), registry, 999, {
+    unlocked: UNLOCKED,
+  });
+  return result.page.plainText[0] === 'page-999/sub-1';
+}
+
+const requestedWorks = subject !== null && passesRequested(subject);
+const has999 = subject !== null && accepts999(subject);
+const unlockWorks = subject !== null && honoursUnlock(subject);
+const hasCurrentPage = subject !== null && typeof subject.currentPage === 'function';
+
+describe.runIf(requestedWorks)('navigateTo passes the requested number to load', () => {
+  // (a)
+  it('hands 123 to the sentinel as the second argument of load', () => {
+    // Arrange
+    const seen: Array<number | undefined> = [];
+    const registry = subject!.createRegistry([makeSentinel((r) => { seen.push(r); })]);
+    // Act
+    subject!.navigateTo(subject!.initialRouterState(100), registry, 123);
+    // Assert
+    expect(seen).toEqual([123]);
+  });
+});
+
+describe.runIf(unlockWorks)('page 999 routing', () => {
+  function build(): ReadonlyMap<number, ModuleLike> {
+    return subject!.createRegistry([makeSentinel(), makeModule(999)]);
+  }
+
+  // (b)
+  it('resolves the registered 999 module when unlocked contains 999', () => {
+    // Arrange
+    const registry = build();
+    // Act
+    const result = subject!.navigateTo(
+      subject!.initialRouterState(100), registry, 999, { unlocked: UNLOCKED },
+    );
+    // Assert
+    expect(result.page.plainText[0]).toBe('page-999/sub-1');
+    expect(result.state.currentPage).toBe(999);
+  });
+
+  // (c)
+  it('resolves the sentinel for 999 when 999 is not unlocked', () => {
+    // Arrange
+    const registry = build();
+    // Act
+    const withEmptySet = subject!.navigateTo(
+      subject!.initialRouterState(100), registry, 999, { unlocked: LOCKED },
+    );
+    const withoutOptions = subject!.navigateTo(
+      subject!.initialRouterState(100), registry, 999,
+    );
+    // Assert
+    expect(isSentinelPage(withEmptySet.page)).toBe(true);
+    expect(isSentinelPage(withoutOptions.page)).toBe(true);
+  });
+
+  it.each([900, 99, 1000])('resolves the sentinel for %i even when 999 is unlocked', (n) => {
+    // Arrange
+    const registry = build();
+    // Act
+    const result = subject!.navigateTo(
+      subject!.initialRouterState(100), registry, n, { unlocked: UNLOCKED },
+    );
+    // Assert
+    expect(isSentinelPage(result.page)).toBe(true);
+    expect(result.state.currentPage).toBe(0);
+  });
+
+  // (f)
+  it('property: currentPage is 0 exactly when the result is the sentinel', () => {
+    // Arrange
+    const registry = subject!.createRegistry([
+      makeSentinel(),
+      makeModule(100),
+      makeModule(400),
+      makeModule(899),
+      makeModule(999),
+    ]);
+    // Act / Assert
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 999 }), fc.boolean(), (n, unlock) => {
+        const result = subject!.navigateTo(
+          subject!.initialRouterState(100), registry, n,
+          { unlocked: unlock ? UNLOCKED : LOCKED },
+        );
+        return (result.state.currentPage === 0) === isSentinelPage(result.page);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
+
+describe.runIf(has999)('createRegistry and page 999', () => {
+  // (d)
+  it('accepts a module numbered 999', () => {
+    // Arrange
+    const modules = [makeSentinel(), makeModule(999)];
+    // Act / Assert
+    expect(() => subject!.createRegistry(modules)).not.toThrow();
+  });
+
+  it('rejects a module numbered 1000 with RangeError', () => {
+    // Arrange
+    const modules = [makeSentinel(), makeModule(1000)];
+    // Act / Assert
+    expect(() => subject!.createRegistry(modules)).toThrow(RangeError);
+  });
+});
+
+describe.runIf(hasCurrentPage)('currentPage', () => {
+  // (e)
+  it('returns the same page as the last navigateTo', () => {
+    // Arrange
+    const registry = subject!.createRegistry([makeSentinel(), makeModule(400, 3)]);
+    const navigated = subject!.navigateTo(subject!.initialRouterState(100), registry, 400);
+    // Act
+    const page = subject!.currentPage!(navigated.state, registry);
+    // Assert
+    expect(page).toEqual(navigated.page);
   });
 });

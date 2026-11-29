@@ -23,9 +23,16 @@ import {
   initialRouterState,
   navigateTo,
   advance,
+  currentPage,
   type RouterState,
-  type PageModule,
 } from './nav/router.ts';
+import {
+  initialSession,
+  toggleReveal,
+  onNavigate,
+  readFirstVisit,
+  type SessionState,
+} from './nav/session.ts';
 import {
   initialHistoryState,
   push as historyPush,
@@ -42,41 +49,13 @@ import {
 import { formatDial } from './nav/dial.ts';
 import { p100 } from './pages/p100.ts';
 import { p666 } from './pages/p666.ts';
-
-// ---------------------------------------------------------------------------
-// Not-found fallback page module
-// ---------------------------------------------------------------------------
-
-import { composePage } from './renderer/layout.ts';
+import { DIAL_STEPS, stationLineHref } from './pages/p777.ts';
+import { notFound } from './pages/not-found.ts';
+import { formatHm } from './pages/text.ts';
+import { buildModules, type SiteContext } from './pages/registry.ts';
+import { loadSiteData } from './data/load.ts';
+import type { SiteData } from './data/types.ts';
 import type { TeletextPage } from './renderer/types.ts';
-
-const NOT_FOUND_MODULE: PageModule = {
-  pageNumber: 0,
-  subpageCount: 1,
-  load(_subpage: number): TeletextPage {
-    return composePage(
-      { pageNumber: 100, serviceName: 'PAGE 100' },
-      [
-        { cells: [] },
-        { cells: [] },
-        {
-          cells: Array.from({ length: 40 }, (_, i) => {
-            const text = '        PAGE NOT FOUND          ';
-            return { kind: 'text' as const, char: text[i] ?? ' ', fg: 'Yellow' as const, bg: 'Black' as const };
-          }),
-        },
-        { cells: [] },
-        {
-          cells: Array.from({ length: 40 }, (_, i) => {
-            const text = '    That page does not exist.   ';
-            return { kind: 'text' as const, char: text[i] ?? ' ', fg: 'White' as const, bg: 'Black' as const };
-          }),
-        },
-      ],
-      {},
-    );
-  },
-};
 
 // ---------------------------------------------------------------------------
 // Nav state
@@ -95,7 +74,36 @@ interface NavState {
 
 const START_PAGE = 100;
 
-const registry = createRegistry([NOT_FOUND_MODULE, p100, p666]);
+// Data starts as all null; loadSiteData fills it once (US-02).
+let siteData: SiteData = { news: null, weather: null, rates: null, weights: null };
+
+// Page 777 dialling state (US-09). Read by the registry through ctx.dial().
+let dial: { step: number; blocked: boolean } = { step: 0, blocked: false };
+
+const siteContext: SiteContext = {
+  data:    () => siteData,
+  city:    () => 0,
+  env:     () => ({ now: Date.now(), tzOffsetMin: -new Date().getTimezoneOffset() }),
+  session: () => ({
+    firstVisit: formatHm(session.firstVisitMs, -new Date().getTimezoneOffset()),
+    pagesViewed: session.pagesViewed,
+  }),
+  dial:    () => dial,
+};
+
+const registry = createRegistry([notFound, p100, p666, ...buildModules(siteContext)]);
+
+/** Pages whose content depends on the data files. 666 is never reloaded. */
+function isDataPage(page: number): boolean {
+  return (
+    page === 100 ||
+    (page >= 101 && page <= 109) ||
+    page === 400 ||
+    page === 401 ||
+    page === 500 ||
+    page === 888
+  );
+}
 
 const screenEl = document.getElementById('screen');
 
@@ -136,11 +144,89 @@ let nav: NavState = {
 };
 
 // ---------------------------------------------------------------------------
+// Session state (REVEAL, hidden page unlock, pages viewed)
+// ---------------------------------------------------------------------------
+
+// First visit is read once from localStorage. Access itself can throw
+// (blocked storage), so it sits inside try/catch.
+function readStoredFirstVisit(): number {
+  const now = Date.now();
+  try {
+    return readFirstVisit(window.localStorage, now);
+  } catch {
+    return now;
+  }
+}
+
+let session: SessionState = initialSession(readStoredFirstVisit());
+
+/** Pages that never enter the history stack (besides the not-found sentinel). */
+const NO_HISTORY_PAGES: readonly number[] = [0, 999];
+
+// ---------------------------------------------------------------------------
 // Timer handles (owned exclusively by main.ts)
 // ---------------------------------------------------------------------------
 
 let keypadTimeoutId: number | null = null;
 let cycleIntervalId: number | null = null;
+let dialIntervalId: number | null = null;
+let dialOpenId: number | null = null;
+let collapseId: number | null = null;
+
+/** Clears the page 999 collapse timer and removes the collapse class. */
+function stopCollapse(): void {
+  if (collapseId !== null) {
+    clearTimeout(collapseId);
+    collapseId = null;
+  }
+  mounted.screen.classList.remove('tt-collapse');
+}
+
+/** After 6 s on page 999, collapses the screen unless reduced motion is set (US-10). */
+function startCollapse(): void {
+  stopCollapse();
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  collapseId = setTimeout(() => {
+    collapseId = null;
+    mounted.screen.classList.add('tt-collapse');
+  }, 6000);
+}
+
+/** Clears the page 777 dialling interval and the pending tab open. */
+function stopDial(): void {
+  if (dialIntervalId !== null) {
+    clearInterval(dialIntervalId);
+    dialIntervalId = null;
+  }
+  if (dialOpenId !== null) {
+    clearTimeout(dialOpenId);
+    dialOpenId = null;
+  }
+}
+
+/** Resets the dial and starts the 1 s steps and the 3 s tab open (US-09). */
+function startDial(): void {
+  stopDial();
+  dial = { step: 0, blocked: false };
+
+  dialIntervalId = setInterval(() => {
+    dial = { ...dial, step: Math.min(dial.step + 1, DIAL_STEPS) };
+    if (dial.step >= DIAL_STEPS && dialIntervalId !== null) {
+      clearInterval(dialIntervalId);
+      dialIntervalId = null;
+    }
+    renderCurrent();
+  }, 1000);
+
+  dialOpenId = setTimeout(() => {
+    dialOpenId = null;
+    const opened = window.open(stationLineHref(), '_blank', 'noopener,noreferrer');
+    if (opened === null) {
+      dial = { ...dial, blocked: true };
+      renderCurrent();
+    }
+  }, DIAL_STEPS * 1000);
+}
 
 // ---------------------------------------------------------------------------
 // Header cols 0-3 (dial display)
@@ -180,19 +266,25 @@ type NavEvent =
   | { type: 'back' }
   | { type: 'forward' }
   | { type: 'fastext';        colour: FastextColour }
-  | { type: 'subpageAdvance' };
+  | { type: 'subpageAdvance' }
+  | { type: 'reveal' };
 
 // ---------------------------------------------------------------------------
 // loadPage: render a page number, update timers and history
 // ---------------------------------------------------------------------------
 
-function loadPage(pageNumber: number, addToHistory: boolean): void {
-  const result = navigateTo(nav.router, registry, pageNumber);
+function loadPage(pageNumber: number, addToHistory: boolean, countView = true): void {
+  const result = navigateTo(nav.router, registry, pageNumber, { unlocked: session.unlocked });
 
   nav = { ...nav, router: result.state };
 
-  // History: suppress sentinel (not-found) pages.
-  if (addToHistory && result.state.currentPage !== 0) {
+  // A page view turns reveal off and counts the view. Data reloads do neither.
+  if (countView) {
+    session = onNavigate(session);
+  }
+
+  // History: suppress not-found and hidden (999) pages.
+  if (addToHistory && !NO_HISTORY_PAGES.includes(result.state.currentPage)) {
     nav = { ...nav, history: historyPush(nav.history, result.state.currentPage) };
   }
 
@@ -205,8 +297,23 @@ function loadPage(pageNumber: number, addToHistory: boolean): void {
     cycleIntervalId = setInterval(() => dispatch({ type: 'subpageAdvance' }), 8000);
   }
 
+  // Page 777: leaving clears the timers; entering resets the dial and starts them.
+  stopDial();
+  if (result.state.currentPage === 777) startDial();
+
+  // Page 999: any navigation clears the collapse; entering 999 starts it.
+  stopCollapse();
+  if (result.state.currentPage === 999) startCollapse();
+
   captureHeader(result.page);
-  renderPage(mounted, result.page);
+  renderPage(mounted, result.page, session.reveal);
+}
+
+/** Re-renders the current page and subpage with the current reveal mode. */
+function renderCurrent(): void {
+  const page = currentPage(nav.router, registry);
+  captureHeader(page);
+  renderPage(mounted, page, session.reveal);
 }
 
 // ---------------------------------------------------------------------------
@@ -284,7 +391,12 @@ function applyNavEvent(state: NavState, event: NavEvent): NavEventResult {
       const rResult = advance(state.router, registry);
       next = { ...next, router: rResult.state };
       captureHeader(rResult.page);
-      renderPage(mounted, rResult.page);
+      renderPage(mounted, rResult.page, session.reveal);
+      break;
+    }
+
+    case 'reveal': {
+      // Handled in dispatch (session state is not part of NavState).
       break;
     }
   }
@@ -297,6 +409,12 @@ function applyNavEvent(state: NavState, event: NavEvent): NavEventResult {
 // ---------------------------------------------------------------------------
 
 function dispatch(event: NavEvent): void {
+  if (event.type === 'reveal') {
+    session = toggleReveal(session, nav.router.currentPage);
+    renderCurrent();
+    return;
+  }
+
   const result = applyNavEvent(nav, event);
   nav = result.state;
 
@@ -343,7 +461,9 @@ function updateKeypadDisplay(buffer: string): void {
 // ---------------------------------------------------------------------------
 
 document.addEventListener('keydown', (e: KeyboardEvent) => {
-  if (e.key >= '0' && e.key <= '9') {
+  if (e.key === '?') {
+    dispatch({ type: 'reveal' });
+  } else if (e.key >= '0' && e.key <= '9') {
     dispatch({ type: 'digit', digit: e.key });
   } else if (e.key === 'ArrowLeft' || e.key === 'Backspace') {
     dispatch({ type: 'back' });
@@ -376,7 +496,9 @@ document.addEventListener('click', (e: MouseEvent) => {
   const nav_    = btn.dataset['nav'];
   const fastext = btn.dataset['fastext'];
 
-  if (key !== undefined) {
+  if (key === 'reveal') {
+    dispatch({ type: 'reveal' });
+  } else if (key !== undefined) {
     dispatch({ type: 'digit', digit: key });
   } else if (nav_ === 'prev') {
     dispatch({ type: 'back' });
@@ -406,3 +528,19 @@ setInterval(() => {
 // ---------------------------------------------------------------------------
 
 loadPage(START_PAGE, false);
+
+// ---------------------------------------------------------------------------
+// Data loading: once, after the first render
+// ---------------------------------------------------------------------------
+
+/** Reloads the current page when it is a data page. No history, no view count. */
+function onDataLoaded(): void {
+  const page = nav.router.currentPage;
+  if (page === 0 || !isDataPage(page)) return;
+  loadPage(page, false, false);
+}
+
+void loadSiteData(fetch).then((data) => {
+  siteData = data;
+  onDataLoaded();
+});

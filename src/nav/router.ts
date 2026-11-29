@@ -6,6 +6,9 @@
  *
  * Implements US-02 from .kiro/specs/navigation/requirements.md
  * and the Router section of .kiro/specs/navigation/design.md.
+ * Extended by US-01 of .kiro/specs/content-pages/requirements.md
+ * (section 6 of its design.md): not-found header, hidden page 999 and
+ * `currentPage`.
  *
  * Timer ownership (startCycling / stopCycling) lives in main.ts;
  * this module only signals intent via RouterResult fields.
@@ -18,9 +21,13 @@ import type { TeletextPage } from '../renderer/types.ts';
 // ---------------------------------------------------------------------------
 
 export interface PageModule {
-  readonly pageNumber: number;   // 0 (sentinel / not-found) or 100–899
+  readonly pageNumber: number;   // 0 (sentinel / not-found), 100–899, or 999
   readonly subpageCount: number; // ≥ 1
-  readonly load: (subpage: number) => TeletextPage;
+  /**
+   * `requested` is the page number the viewer asked for. Only the not-found
+   * module uses it; every other module ignores it.
+   */
+  readonly load: (subpage: number, requested?: number) => TeletextPage;
 }
 
 export interface RouterState {
@@ -36,16 +43,28 @@ export interface RouterResult {
   readonly stopCycling: boolean;    // true → main.ts clears the current interval
 }
 
+/** Page numbers that are routable only after they are unlocked. */
+export const HIDDEN_PAGES: readonly number[] = [999];
+
+export interface NavigateOptions {
+  /** Hidden pages the viewer has unlocked this session. */
+  readonly unlocked?: ReadonlySet<number>;
+}
+
 // ---------------------------------------------------------------------------
 // createRegistry
 // ---------------------------------------------------------------------------
+
+function isAllowedPageNumber(n: number): boolean {
+  return n === 0 || (n >= 100 && n <= 899) || HIDDEN_PAGES.includes(n);
+}
 
 /**
  * Validates and indexes an array of page modules into an immutable map keyed
  * by pageNumber.
  *
  * Rules:
- * - pageNumber must be in the range 0–899 (0 is the not-found sentinel).
+ * - pageNumber must be 0 (the not-found sentinel), 100–899, or 999.
  * - subpageCount must be ≥ 1.
  * - When two modules share the same pageNumber the last one wins.
  *
@@ -57,9 +76,9 @@ export function createRegistry(
   const map = new Map<number, PageModule>();
 
   for (const mod of modules) {
-    if (mod.pageNumber < 0 || mod.pageNumber > 899) {
+    if (!isAllowedPageNumber(mod.pageNumber)) {
       throw new RangeError(
-        `PageModule.pageNumber must be in 0–899; got ${mod.pageNumber}`,
+        `PageModule.pageNumber must be 0, 100–899 or 999; got ${mod.pageNumber}`,
       );
     }
     if (mod.subpageCount < 1) {
@@ -87,25 +106,7 @@ export function initialRouterState(startPage: number): RouterState {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Resolves the page module for `pageNumber`. Valid user-facing page numbers
- * are 100–899. Any number outside that range, or any in-range number that is
- * not registered, falls back to the not-found sentinel (registered under 0).
- *
- * Throws `RangeError` if no sentinel (0) is registered — that is a
- * programming error in main.ts.
- */
-function resolveModule(
-  registry: ReadonlyMap<number, PageModule>,
-  pageNumber: number,
-): PageModule {
-  if (pageNumber >= 100 && pageNumber <= 899) {
-    const mod = registry.get(pageNumber);
-    if (mod !== undefined) {
-      return mod;
-    }
-  }
-  // Fall back to the not-found sentinel.
+function getSentinel(registry: ReadonlyMap<number, PageModule>): PageModule {
   const sentinel = registry.get(0);
   if (sentinel === undefined) {
     throw new RangeError(
@@ -113,6 +114,45 @@ function resolveModule(
     );
   }
   return sentinel;
+}
+
+/**
+ * Resolves the page module for `pageNumber`.
+ *
+ * - 100–899 and registered: that module.
+ * - 999, present in `unlocked` and registered: that module.
+ * - Everything else (0–99, 900–998, 1000+, unregistered, locked 999) falls
+ *   back to the not-found sentinel (registered under 0).
+ *
+ * Throws `RangeError` if no sentinel (0) is registered — that is a
+ * programming error in main.ts.
+ */
+function resolveModule(
+  registry: ReadonlyMap<number, PageModule>,
+  pageNumber: number,
+  unlocked?: ReadonlySet<number>,
+): PageModule {
+  const routable =
+    (pageNumber >= 100 && pageNumber <= 899) ||
+    (HIDDEN_PAGES.includes(pageNumber) && unlocked?.has(pageNumber) === true);
+  if (routable) {
+    const mod = registry.get(pageNumber);
+    if (mod !== undefined) {
+      return mod;
+    }
+  }
+  return getSentinel(registry);
+}
+
+/**
+ * Resolves the module for a page the viewer is already on. A visited hidden
+ * page does not need to be unlocked again.
+ */
+function resolveCurrent(
+  registry: ReadonlyMap<number, PageModule>,
+  pageNumber: number,
+): PageModule {
+  return registry.get(pageNumber) ?? getSentinel(registry);
 }
 
 function buildNotation(subpageIndex: number, subpageCount: number): string {
@@ -126,19 +166,21 @@ function buildNotation(subpageIndex: number, subpageCount: number): string {
 /**
  * Navigates to `pageNumber`. Always resets subpageIndex to 1 and signals
  * `stopCycling`. Signals `startCycling` only when the resolved page has more
- * than one subpage.
+ * than one subpage. The requested number is passed to `load` so the not-found
+ * page can show it.
  */
 export function navigateTo(
   state: RouterState,
   registry: ReadonlyMap<number, PageModule>,
   pageNumber: number,
+  options?: NavigateOptions,
 ): RouterResult {
-  const mod = resolveModule(registry, pageNumber);
+  const mod = resolveModule(registry, pageNumber, options?.unlocked);
   const newState: RouterState = {
     currentPage: mod.pageNumber,
     subpageIndex: 1,
   };
-  const page = mod.load(1);
+  const page = mod.load(1, pageNumber);
   return {
     state: newState,
     page,
@@ -161,14 +203,14 @@ export function advance(
   state: RouterState,
   registry: ReadonlyMap<number, PageModule>,
 ): RouterResult {
-  const mod = resolveModule(registry, state.currentPage);
+  const mod = resolveCurrent(registry, state.currentPage);
   const nextIndex =
     state.subpageIndex >= mod.subpageCount ? 1 : state.subpageIndex + 1;
   const newState: RouterState = {
     currentPage: state.currentPage,
     subpageIndex: nextIndex,
   };
-  const page = mod.load(nextIndex);
+  const page = mod.load(nextIndex, state.currentPage);
   return {
     state: newState,
     page,
@@ -176,6 +218,23 @@ export function advance(
     startCycling: false,
     stopCycling: false,
   };
+}
+
+// ---------------------------------------------------------------------------
+// currentPage
+// ---------------------------------------------------------------------------
+
+/**
+ * Loads the page for the current router state without changing the state.
+ * For the not-found sentinel (currentPage 0) the requested number passed to
+ * `load` is 0.
+ */
+export function currentPage(
+  state: RouterState,
+  registry: ReadonlyMap<number, PageModule>,
+): TeletextPage {
+  const mod = resolveCurrent(registry, state.currentPage);
+  return mod.load(state.subpageIndex, state.currentPage);
 }
 
 // ---------------------------------------------------------------------------
@@ -190,6 +249,6 @@ export function getSubpageNotation(
   state: RouterState,
   registry: ReadonlyMap<number, PageModule>,
 ): string {
-  const mod = resolveModule(registry, state.currentPage);
+  const mod = resolveCurrent(registry, state.currentPage);
   return buildNotation(state.subpageIndex, mod.subpageCount);
 }

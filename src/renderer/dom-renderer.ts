@@ -6,11 +6,12 @@
  *
  * Public API:
  *   mountGrid(container)         — build the 24×40 span structure once
- *   renderPage(mounted, page)    — update all 960 cells + plain-text element
+ *   renderPage(mounted, page, reveal = false) — update all 960 cells + plain-text element
  *   updateClock(mounted, now)    — touch only the 8 clock spans in row 0
  */
 
 import { colourToCSS } from './colours.ts';
+import { paintColours } from './reveal.ts';
 import type { TeletextPage, Cell } from './types.ts';
 
 // ---------------------------------------------------------------------------
@@ -39,7 +40,8 @@ interface MountedCell {
   /**
    * The six inner block <span> elements inside a mosaic cell,
    * in bit-index order (bit 0 → index 0, … bit 5 → index 5).
-   * `null` for text cells; populated once in `mountGrid` and never replaced.
+   * `null` for text cells. Built when a cell becomes a mosaic cell and reset
+   * to `null` when it becomes a text cell again.
    */
   readonly sixSpans: readonly HTMLSpanElement[] | null;
 }
@@ -173,10 +175,11 @@ export function mountGrid(container: HTMLElement): MountedGrid {
  * Returns the (possibly updated) `MountedCell`; callers must write it back
  * into the cells array when sixSpans are freshly created.
  */
-function applyCell(mounted: MountedCell, cell: Cell): MountedCell {
+function applyCell(mounted: MountedCell, cell: Cell, reveal: boolean): MountedCell {
   const { span } = mounted;
-  const fgCSS = colourToCSS(cell.fg);
-  const bgCSS = colourToCSS(cell.bg);
+  const paint = paintColours(cell, reveal);
+  const fgCSS = colourToCSS(paint.fg);
+  const bgCSS = colourToCSS(paint.bg);
   const { attrs } = cell;
 
   // Double-height classes (independent of cell kind).
@@ -234,9 +237,14 @@ function applyCell(mounted: MountedCell, cell: Cell): MountedCell {
     // Remove mosaic custom properties if they were set before.
     span.style.removeProperty('--tt-fg');
     span.style.removeProperty('--tt-bg');
+    // Setting textContent removes the six inner spans from the DOM, so drop
+    // the stale references. The mosaic branch rebuilds them when needed.
     span.textContent = cell.char;
     span.style.color = fgCSS;
     span.style.backgroundColor = bgCSS;
+    if (mounted.sixSpans !== null) {
+      mounted = { span, sixSpans: null };
+    }
   }
 
   return mounted;
@@ -253,13 +261,17 @@ function applyCell(mounted: MountedCell, cell: Cell): MountedCell {
  * This performs a full re-render; call it only on page navigation, not on
  * every clock tick.
  */
-export function renderPage(mounted: MountedGrid, page: TeletextPage): void {
+export function renderPage(
+  mounted: MountedGrid,
+  page: TeletextPage,
+  reveal: boolean = false,
+): void {
   for (let i = 0; i < GRID_ROWS * GRID_COLS; i++) {
     const mc = mounted.cells[i];
     if (mc === undefined) continue;
     const cell = page.grid[i];
     if (cell === undefined) continue;
-    mounted.cells[i] = applyCell(mc, cell);
+    mounted.cells[i] = applyCell(mc, cell, reveal);
   }
 
   // Update the plain-text accessibility element.
