@@ -279,6 +279,103 @@ describe.runIf(subject !== null)('parseWeights', () => {
 });
 
 // ---------------------------------------------------------------------------
+// parseWeather: per-city date (task 100)
+//
+// Guarded by a probe so the suite stays dormant until readCity accepts a
+// 7th element (task 101).
+// ---------------------------------------------------------------------------
+
+/** The fixture's cities as plain arrays; the fixture shape is known. */
+const FIXTURE_CITIES = (WEATHER as { cities: unknown[][] }).cities;
+
+/** The fixture city at `index`, cut to its 6 original elements. */
+function sixElements(index: number): unknown[] {
+  return (FIXTURE_CITIES[index] ?? []).slice(0, 6);
+}
+
+/** The fixture with city `index` replaced by `city`. */
+function withCity(index: number, city: readonly unknown[]): unknown {
+  return set(WEATHER, ['cities', index], city);
+}
+
+/** The fixture with city 0 given `extra` as 7th and later elements. */
+function withExtra(...extra: readonly unknown[]): unknown {
+  return withCity(0, [...sixElements(0), ...extra]);
+}
+
+const acceptsSeven =
+  subject !== null && subject.parseWeather(withExtra('2026-11-29')) !== null;
+
+describe.runIf(subject !== null && acceptsSeven)('parseWeather city date', () => {
+  it('accepts a 7-element city and keeps its date', () => {
+    const result = api().parseWeather(withExtra('2026-11-29'));
+    expect(result).not.toBeNull();
+    expect(result?.cities[0]?.[6]).toBe('2026-11-29');
+    expect(result?.cities[0]?.[0]).toBe('Dushanbe');
+  });
+
+  it('still accepts a 6-element city (old file)', () => {
+    const old = api().parseWeather(withExtra());
+    expect(old).not.toBeNull();
+    expect(old?.cities[0]).toHaveLength(6);
+    expect(old?.cities[0]?.[6]).toBeUndefined();
+  });
+
+  it('accepts a file that mixes 6-element and 7-element cities', () => {
+    const mixed = withExtra('2026-11-28');
+    const result = api().parseWeather(mixed);
+    expect(result).not.toBeNull();
+    expect(result?.cities[0]?.[6]).toBe('2026-11-28');
+    expect(result?.cities[1]).toHaveLength(6);
+  });
+
+  it('returns null when the 7th element is not a string', () => {
+    const p = api().parseWeather;
+    expect(p(withExtra(20261129))).toBeNull();
+    expect(p(withExtra(null))).toBeNull();
+    expect(p(withExtra(true))).toBeNull();
+    expect(p(withExtra(['2026-11-29']))).toBeNull();
+    expect(p(withExtra({ date: '2026-11-29' }))).toBeNull();
+  });
+
+  it('returns null for a 7th element that is not a YYYY-MM-DD date', () => {
+    const p = api().parseWeather;
+    expect(p(withExtra('tomorrow'))).toBeNull();
+    expect(p(withExtra('2026-11-3'))).toBeNull();
+    expect(p(withExtra('2026-13-45'))).toBeNull();
+    expect(p(withExtra(''))).toBeNull();
+  });
+
+  it('returns null for a city with 8 elements', () => {
+    const p = api().parseWeather;
+    expect(p(withExtra('2026-11-29', '2026-11-30'))).toBeNull();
+    expect(p(withExtra('2026-11-29', null))).toBeNull();
+  });
+
+  it('survives a JSON round trip for fixture cities with random valid dates', () => {
+    const isoDay = fc
+      .date({
+        min: new Date('2000-01-01T00:00:00Z'),
+        max: new Date('2099-12-31T00:00:00Z'),
+        noInvalidDate: true,
+      })
+      .map((d) => d.toISOString().slice(0, 10));
+    fc.assert(
+      fc.property(fc.array(isoDay, { minLength: 9, maxLength: 9 }), (dates) => {
+        const cities = FIXTURE_CITIES.map((_c, i) => [...sixElements(i), dates[i]]);
+        const input = set(WEATHER, ['cities'], cities);
+        const first = api().parseWeather(input);
+        expect(first).not.toBeNull();
+        const roundTripped: unknown = JSON.parse(JSON.stringify(first));
+        expect(api().parseWeather(roundTripped)).toEqual(roundTripped);
+        expect(first?.cities.map((c) => c[6])).toEqual(dates);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Properties
 // ---------------------------------------------------------------------------
 
