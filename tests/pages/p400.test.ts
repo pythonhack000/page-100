@@ -18,7 +18,15 @@ import weatherRaw from './fixtures/weather.json?raw';
 
 type Condition = 'sun' | 'cloud' | 'rain' | 'snow';
 type Day = readonly [number, number, number];
-type City = readonly [string, number, number, number, number, readonly Day[]];
+type City = readonly [
+  string,
+  number,
+  number,
+  number,
+  number,
+  readonly Day[],
+  string?,
+];
 
 interface Weather {
   readonly v: 1;
@@ -55,6 +63,26 @@ const ENV: Env = { now: Date.parse('2026-11-29T16:00:00Z'), tzOffsetMin: -60 };
 
 /** A Wednesday, so the docs example labels (FRI, SAT, SUN) come out right. */
 const DOCS_DATE = '2026-11-25';
+
+/** Fixture positions of the two cities that sit one day behind Dushanbe. */
+const MOSCOW = 7;
+const ISTANBUL = 8;
+
+/**
+ * Probe for the per-city date change: the fixture's Moscow city carries a
+ * date, and rendering it gives a different weekday than Dushanbe's.
+ */
+function cityDatesHonoured(mod: P400Exports): boolean {
+  const moscow = FIXTURE.cities[MOSCOW];
+  if (moscow === undefined || typeof moscow[6] !== 'string') {
+    return false;
+  }
+  const row = (index: number): string => {
+    const g = mod.renderWeather(FIXTURE, index, ENV).grid;
+    return rowText(g, 11).slice(0, 10).trim();
+  };
+  return row(MOSCOW) !== row(0);
+}
 
 /** Text of one grid row; mosaic cells count as a space. */
 function rowText(grid: Grid, row: number): string {
@@ -235,6 +263,70 @@ describe.runIf(subject !== null)('p400', () => {
       const g = render(weatherWith({ d: '2026-11-28' })).grid;
       const labels = [11, 12, 13].map((row) => rowText(g, row).slice(0, 10).trim());
       expect(labels).toEqual(['MON', 'TUE', 'WED']);
+    });
+  });
+
+  // Probe: does the weather fixture's Moscow city have a date, and does
+  // `renderWeather` use it? Dormant until task 106 lands, so the run stays green.
+  describe.runIf(subject !== null && cityDatesHonoured(subject))('per-city day labels', () => {
+    const labels = (g: Grid): string[] =>
+      [9, 10, 11, 12, 13].map((row) => rowText(g, row).slice(0, 10).trim());
+
+    it('Dushanbe reads TODAY, TOMORROW, then weekdays from its own date', () => {
+      expect(labels(render(FIXTURE, 0).grid)).toEqual(['TODAY', 'TOMORROW', 'TUE', 'WED', 'THU']);
+    });
+
+    it('Moscow reads TODAY and TOMORROW on rows 9 and 10', () => {
+      const g = render(FIXTURE, MOSCOW).grid;
+      expect(rowText(g, 9).startsWith('TODAY     ')).toBe(true);
+      expect(rowText(g, 10).startsWith('TOMORROW  ')).toBe(true);
+    });
+
+    it('Moscow rows 11-13 are one weekday earlier than Dushanbe', () => {
+      // Dushanbe d is Sunday 2026-11-29; Moscow is Saturday 2026-11-28.
+      expect(labels(render(FIXTURE, MOSCOW).grid).slice(2)).toEqual(['MON', 'TUE', 'WED']);
+      expect(labels(render(FIXTURE, 0).grid).slice(2)).toEqual(['TUE', 'WED', 'THU']);
+    });
+
+    it('Istanbul behaves like Moscow', () => {
+      expect(labels(render(FIXTURE, ISTANBUL).grid)).toEqual(
+        labels(render(FIXTURE, MOSCOW).grid),
+      );
+      expect(labels(render(FIXTURE, ISTANBUL).grid).slice(2)).toEqual(['MON', 'TUE', 'WED']);
+    });
+
+    it('a 6-element city uses d', () => {
+      const moscow = FIXTURE.cities[MOSCOW];
+      if (moscow === undefined) {
+        throw new Error('fixture has no Moscow');
+      }
+      const old: City = [moscow[0], moscow[1], moscow[2], moscow[3], moscow[4], moscow[5]];
+      const g = render(weatherWith({ d: '2026-11-29' }, [old])).grid;
+      expect(labels(g).slice(2)).toEqual(['TUE', 'WED', 'THU']);
+    });
+
+    it('property: date + 1 day at index i equals date at index i + 1', () => {
+      const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+      const oneCity = (date: string): Weather =>
+        weatherWith({ d: FIXTURE.d }, [['Dushanbe', 7, 3, 61, 0, uniformCity(0)[5], date]]);
+      fc.assert(
+        fc.property(
+          fc.date({
+            min: new Date('1970-01-02T00:00:00Z'),
+            max: new Date('2100-01-01T00:00:00Z'),
+            noInvalidDate: true,
+          }),
+          fc.constantFrom(2, 3),
+          (date, i) => {
+            const day = isoDay(date.getTime());
+            const next = isoDay(Date.parse(`${day}T00:00:00Z`) + 86_400_000);
+            const later = rowText(render(oneCity(next), 0).grid, 9 + i).slice(0, 10);
+            const earlier = rowText(render(oneCity(day), 0).grid, 9 + i + 1).slice(0, 10);
+            expect(later).toBe(earlier);
+          },
+        ),
+        { numRuns: 200 },
+      );
     });
   });
 
