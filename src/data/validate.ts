@@ -126,11 +126,27 @@ function readDay(x: unknown): WeatherDay | null {
   return [max, min, code];
 }
 
+/** True for `YYYY-MM-DD` strings that name a real calendar date. */
+function isCalendarDate(x: unknown): x is string {
+  if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) {
+    return false;
+  }
+  const year = Number(x.slice(0, 4));
+  const month = Number(x.slice(5, 7));
+  const day = Number(x.slice(8, 10));
+  const date = new Date(Date.UTC(2000, month - 1, day));
+  date.setUTCFullYear(year);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 function readCity(x: unknown): WeatherCity | null {
-  if (!Array.isArray(x) || x.length !== 6) {
+  if (!Array.isArray(x) || (x.length !== 6 && x.length !== 7)) {
     return null;
   }
-  const [name, temp, wind, humidity, code, days] = x as unknown[]; // length checked above; elements are checked below
+  const [name, temp, wind, humidity, code, days, date] = x as unknown[]; // length checked above; elements are checked below
+  if (x.length === 7 && !isCalendarDate(date)) {
+    return null;
+  }
   if (typeof name !== 'string' || name.length > MAX_CITY_NAME_CHARS) {
     return null;
   }
@@ -151,6 +167,9 @@ function readCity(x: unknown): WeatherCity | null {
       return null;
     }
     parsedDays.push(day);
+  }
+  if (typeof date === 'string') {
+    return [cleanName, temp, wind, humidity, code, parsedDays, date];
   }
   return [cleanName, temp, wind, humidity, code, parsedDays];
 }
