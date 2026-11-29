@@ -5,8 +5,9 @@
  * context getters read values that main.ts owns, so the modules stay pure
  * and the registry is built once.
  *
- * Page 100 is not included here. 101-109 use `renderNews`; 400, 401 and 500
- * are offline modules until their real renderers exist.
+ * Page 100 is not included here. 101-109 use `renderNews`, 400 uses
+ * `renderWeather` and 401 uses `renderCityPicker`; 500 is an offline module
+ * until its real renderer exists.
  *
  * Pure: no DOM access, no timers.
  */
@@ -16,6 +17,8 @@ import type { PageModule } from '../nav/router.ts';
 import type { FastextDescriptor } from '../renderer/types.ts';
 import { renderOffline } from './offline.ts';
 import { newsSubpageCount, renderNews } from './p101_109.ts';
+import { renderWeather } from './p400.ts';
+import { renderCityPicker } from './p401.ts';
 import { renderCall } from './p777.ts';
 import { renderAbout } from './p888.ts';
 import { renderNotForBroadcast } from './p999.ts';
@@ -57,18 +60,16 @@ export function buildModules(ctx: SiteContext): PageModule[] {
   }
 
   modules.push(
-    offlineModule(400, 'WEATHER  400', {
-      red: { page: 100, label: 'Index ' },
-      green: { page: 401, label: 'City  ' },
-      yellow: { page: 500, label: 'Rates ' },
-      cyan: { page: 888, label: 'About ' },
-    }),
-    offlineModule(401, 'CITY  401', {
-      red: { page: 100, label: 'Index ' },
-      green: { page: 400, label: 'Wthr  ' },
-      yellow: { page: 500, label: 'Rates ' },
-      cyan: { page: 888, label: 'About ' },
-    }),
+    {
+      pageNumber: 400,
+      subpageCount: 1,
+      load: () => renderWeather(ctx.data().weather, ctx.city(), ctx.env()),
+    },
+    {
+      pageNumber: 401,
+      subpageCount: 1,
+      load: () => renderCityPicker(ctx.data().weather, ctx.city(), ctx.env()),
+    },
     offlineModule(500, 'RATES  500', {
       red: { page: 100, label: 'Index ' },
       green: { page: 101, label: 'News  ' },
