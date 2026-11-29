@@ -99,7 +99,7 @@ Implements `requirements.md` (US-01 to US-14) with the module layout in `design.
 
 ### 2A. Spec housekeeping (before the page tasks)
 
-- [ ] **45.** `docs/page-content.md`: rename `p101.json`, `p400.json`, `p500.json` to `news.json`, `weather.json`, `rates.json`; add section "401 City picker" with the layout from design 4.3. *(design conflicts 4, 5)*
+- [x] **45.** `docs/page-content.md`: rename `p101.json`, `p400.json`, `p500.json` to `news.json`, `weather.json`, `rates.json`; add section "401 City picker" with the layout from design 4.3. *(design conflicts 4, 5)*
 - [ ] **46.** `.kiro/specs/content-pages/requirements.md`: US-04 subpage notation at columns 20–22; US-07 decimals come from the per-row table in design 4.5; US-04 pagination also limited by 13 rows. *(design conflicts 1, 2, 3)*
 
 ### 2B. Pipeline scripts (US-12, US-13)

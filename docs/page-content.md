@@ -35,7 +35,7 @@ Fastext: red 101 News, green 400 Wthr, yellow 500 Rates, cyan 888 About
 
 ## 101 News headlines (template for 101-109, subpages 1/N)
 
-Data: public/data/p101.json. One feed per page 101-109. Subpage = 4 headlines. Headline wraps to max 3 lines, word-wrapped, never cut mid-word.
+Data: public/data/news.json. One feed per page 101-109. Subpage = 4 headlines. Headline wraps to max 3 lines, word-wrapped, never cut mid-word.
 
 ```
 01 |NEWS  101           1/3                 | Yellow (double-height)
@@ -66,7 +66,7 @@ Fastext: red 100 Index, green 102 Next, yellow 400 Wthr, cyan 500 Rates
 
 ## 400 Weather
 
-Data: public/data/p400.json from Open-Meteo. Default city Dushanbe; the city is picked on page 401 (list of 9 cities, digit 1-9). Mosaic icon 6x3 cells to the left of the temperature: sun (Yellow), cloud (White), rain (Cyan drops), snow (White dots).
+Data: public/data/weather.json from Open-Meteo. Default city Dushanbe; the city is picked on page 401 (list of 9 cities, digit 1-9). Mosaic icon 6x3 cells to the left of the temperature: sun (Yellow), cloud (White), rain (Cyan drops), snow (White dots).
 
 ```
 01 |WEATHER  DUSHANBE                       | Yellow (double-height)
@@ -95,9 +95,40 @@ Data: public/data/p400.json from Open-Meteo. Default city Dushanbe; the city is 
 
 Fastext: red 100 Index, green 401 City, yellow 500 Rates, cyan 888 About
 
+## 401 City picker
+
+Data: public/data/weather.json (the city list). Type a digit 1-9 on this page to choose the city shown on 400 and in the TODAY strip on 100. The selected city is marked `*` and printed in Yellow. Rows 7 onwards list only the cities present in the file. City names print as in the file (title case) here and upper-case in titles and the TODAY strip.
+
+```
+01 |CITY  401                               | Yellow (double-height)
+02 |(bottom half)                           |
+03 |~mosaic band, Blue                      | Blue
+04 |                                        |
+05 |CHOOSE A CITY                           | Cyan
+06 |                                        |
+07 |* 1  Dushanbe                           | Yellow (selected), others White
+08 |  2  Khujand                            | White
+09 |  3  Bokhtar                            | White
+10 |  4  Kulob                              | White
+11 |  5  Khorog                             | White
+12 |  6  Tashkent                           | White
+13 |  7  Almaty                             | White
+14 |  8  Moscow                             | White
+15 |  9  Istanbul                           | White
+16 |                                        |
+17 |Press 1-9 to choose                     | Cyan
+18 |                                        |
+19 |Data: Open-Meteo        Updated HH:MM   | Green
+20 |(stale line when stale)                 | Red
+21 |                                        |
+22 |                                        |
+```
+
+Fastext: red 100 Index, green 400 Wthr, yellow 500 Rates, cyan 888 About
+
 ## 500 Exchange rates
 
-Data: public/data/p500.json from open.er-api.com. Base is TJS first (local readers), then USD. Arrow = change since the previous build: up Green, down Red, flat White.
+Data: public/data/rates.json from open.er-api.com. Base is TJS first (local readers), then USD. Arrow = change since the previous build: up Green, down Red, flat White.
 
 ```
 01 |RATES  500                              | Yellow (double-height)
