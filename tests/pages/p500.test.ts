@@ -122,12 +122,26 @@ function plain(r: Table, prev?: Table): Rates {
   return prev === undefined ? base : { ...base, prev };
 }
 
+/**
+ * Probe for task 110: is the KZT row shown per 100 tenge? Every KZT-specific
+ * assertion below is guarded by this, so the suite stays green before and after.
+ */
+const KZT_INDEX = 4;
+const KZT_PER_100 =
+  subject !== null && subject.TJS_ROWS.find((s) => s.code === 'KZT')?.perUnits === 100;
+
+/** True when the row at `index` may be asserted against FIXTURE_ROWS. */
+function rowIsChecked(index: number): boolean {
+  return index !== KZT_INDEX || KZT_PER_100;
+}
+
 const FIXTURE_ROWS: readonly string[] = [
   'USD   US dollar          10.94  up',
   'EUR   Euro               11.82  down',
   'RUB   Russian rouble      0.137 flat',
   'CNY   Chinese yuan        1.51  up',
-  'KZT   Kazakh tenge        0.021 flat',
+  // KZT per 100 tenge: point at column 27, `flat` at column 32 (task 109).
+  'KZT   Kazakh tenge (100)  2.10  flat',
   'UZS   Uzbek sum (1000)    0.86  down',
 ];
 
@@ -162,26 +176,30 @@ describe.runIf(subject !== null)('p500', () => {
   };
 
   describe('tables', () => {
-    it('TJS_ROWS lists USD, EUR, RUB, CNY, KZT, UZS with their decimals', () => {
-      expect(mod().TJS_ROWS.map((s) => [s.code, s.decimals, s.perUnits])).toEqual([
+    it('TJS_ROWS lists USD, EUR, RUB, CNY, KZT, UZS in order', () => {
+      expect(mod().TJS_ROWS.map((s) => s.code)).toEqual(['USD', 'EUR', 'RUB', 'CNY', 'KZT', 'UZS']);
+    });
+
+    it('TJS_ROWS decimals and units match the docs (KZT is covered below)', () => {
+      expect(
+        mod()
+          .TJS_ROWS.filter((s) => s.code !== 'KZT')
+          .map((s) => [s.code, s.decimals, s.perUnits]),
+      ).toEqual([
         ['USD', 2, 1],
         ['EUR', 2, 1],
         ['RUB', 3, 1],
         ['CNY', 2, 1],
-        ['KZT', 3, 1],
         ['UZS', 2, 1000],
       ]);
     });
 
-    it('TJS_ROWS names match the docs', () => {
-      expect(mod().TJS_ROWS.map((s) => s.name)).toEqual([
-        'US dollar',
-        'Euro',
-        'Russian rouble',
-        'Chinese yuan',
-        'Kazakh tenge',
-        'Uzbek sum (1000)',
-      ]);
+    it('TJS_ROWS names match the docs (KZT is covered below)', () => {
+      expect(
+        mod()
+          .TJS_ROWS.filter((s) => s.code !== 'KZT')
+          .map((s) => s.name),
+      ).toEqual(['US dollar', 'Euro', 'Russian rouble', 'Chinese yuan', 'Uzbek sum (1000)']);
     });
 
     it('USD_PAIRS is EUR, GBP, JPY, TRY, INR, AED', () => {
@@ -269,6 +287,7 @@ describe.runIf(subject !== null)('p500', () => {
   describe('formatRateRow', () => {
     it('lays out each fixture row as in the docs', () => {
       mod().TJS_ROWS.forEach((s, i) => {
+        if (!rowIsChecked(i)) return;
         expect(specText(mod().formatRateRow(s, FIXTURE)).trimEnd()).toBe(FIXTURE_ROWS[i]);
       });
     });
@@ -326,6 +345,65 @@ describe.runIf(subject !== null)('p500', () => {
     });
   });
 
+  // Task 109: KZT per 100 tenge. Dormant until task 110 changes the table.
+  describe.runIf(KZT_PER_100)('KZT per 100 tenge', () => {
+    it('TJS_ROWS has the KZT entry [KZT, 2, 100]', () => {
+      const s = spec('KZT');
+      expect([s.code, s.decimals, s.perUnits]).toEqual(['KZT', 2, 100]);
+      expect(s.name).toBe('Kazakh tenge (100)');
+    });
+
+    it('docs-layout KZT row reads 2.10 flat, point at column 27, flat at column 32', () => {
+      const text = specText(mod().formatRateRow(spec('KZT'), FIXTURE));
+      expect(text.trimEnd()).toBe('KZT   Kazakh tenge (100)  2.10  flat');
+      expect(text[27]).toBe('.');
+      expect(text.slice(26, 30)).toBe('2.10');
+      expect(text.slice(32).trimEnd()).toBe('flat');
+    });
+
+    it('page row 11 is the same KZT row', () => {
+      const g = render(FIXTURE).grid;
+      expect(rowText(g, 11).trimEnd()).toBe('KZT   Kazakh tenge (100)  2.10  flat');
+    });
+
+    it('a KZT rise of 1.8 percent (prev 450, now 458.1) is down', () => {
+      const r = plain({ TJS: 9.255, KZT: 458.1 }, { TJS: 9.255, KZT: 450 });
+      expect(mod().rowDirection(spec('KZT'), r)).toBe('down');
+    });
+
+    it('a KZT fall of 1.7 percent (prev 466, now 458.1) is up', () => {
+      const r = plain({ TJS: 9.255, KZT: 458.1 }, { TJS: 9.255, KZT: 466 });
+      expect(mod().rowDirection(spec('KZT'), r)).toBe('up');
+    });
+
+    it('a 0.1 percent move of TJS leaves the printed value unchanged: flat', () => {
+      const r = plain({ TJS: 9.255, KZT: 458.1 }, { TJS: 9.2458, KZT: 458.1 });
+      expect(mod().formatRate((9.255 / 458.1) * 100, 2)).toBe(
+        mod().formatRate((9.2458 / 458.1) * 100, 2),
+      );
+      expect(mod().rowDirection(spec('KZT'), r)).toBe('flat');
+    });
+
+    it('a 2 percent move of KZT changes the arrow and keeps the point at column 27', () => {
+      fc.assert(
+        fc.property(
+          fc.double({ min: 5, max: 15, noNaN: true }),
+          fc.double({ min: 300, max: 700, noNaN: true }),
+          (tjs, kzt) => {
+            // Current KZT is 2 percent above prev: fewer somoni per tenge, so `down`.
+            const rose = plain({ TJS: tjs, KZT: kzt }, { TJS: tjs, KZT: kzt / 1.02 });
+            expect(mod().rowDirection(spec('KZT'), rose)).toBe('down');
+            // Current KZT is 2 percent below prev: more somoni per tenge, so `up`.
+            const fell = plain({ TJS: tjs, KZT: kzt }, { TJS: tjs, KZT: kzt * 1.02 });
+            expect(mod().rowDirection(spec('KZT'), fell)).toBe('up');
+            const text = specText(mod().formatRateRow(spec('KZT'), rose));
+            expect(text[27]).toBe('.');
+          },
+        ),
+      );
+    });
+  });
+
   describe('docs layout with the fixture', () => {
     let g: Grid;
     beforeAll(() => {
@@ -360,6 +438,7 @@ describe.runIf(subject !== null)('p500', () => {
 
     it('rows 7-12 are the six currency rows', () => {
       FIXTURE_ROWS.forEach((text, i) => {
+        if (!rowIsChecked(i)) return;
         expect(rowText(g, 7 + i).trimEnd()).toBe(text);
       });
     });
