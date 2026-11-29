@@ -12,10 +12,26 @@ import { readCell } from '../../src/renderer/grid.ts';
 import type { Grid, TeletextPage } from '../../src/renderer/types.ts';
 import weightsRaw from './fixtures/weights.json?raw';
 import newsRaw from './fixtures/news.json?raw';
+import weatherRaw from './fixtures/weather.json?raw';
 
 // ---------------------------------------------------------------------------
 // Local interfaces for the subject
 // ---------------------------------------------------------------------------
+
+interface WeatherFileShape {
+  readonly v: 1;
+  readonly updated: string;
+  readonly stale: boolean;
+  readonly d: string;
+  readonly cities: readonly (readonly [
+    string,
+    number,
+    number,
+    number,
+    number,
+    readonly (readonly [number, number, number])[],
+  ])[];
+}
 
 interface WeightsFile {
   readonly v: 1;
@@ -41,7 +57,7 @@ interface NewsFileShape {
 
 interface SiteData {
   readonly news: NewsFileShape | null;
-  readonly weather: null;
+  readonly weather: WeatherFileShape | null;
   readonly rates: null;
   readonly weights: WeightsFile | null;
 }
@@ -79,6 +95,8 @@ const WEIGHTS = JSON.parse(weightsRaw) as WeightsFile; // fixture file, shape fi
 
 const NEWS = JSON.parse(newsRaw) as NewsFileShape; // fixture file, shape fixed by task 5
 
+const WEATHER = JSON.parse(weatherRaw) as WeatherFileShape; // fixture file, shape fixed by task 6
+
 const NULL_DATA: SiteData = { news: null, weather: null, rates: null, weights: null };
 
 /** Text of one grid row; mosaic cells count as a space. */
@@ -94,6 +112,7 @@ function rowText(grid: Grid, row: number): string {
 interface FakeCtx {
   readonly ctx: SiteContext;
   readonly set: (data: SiteData) => void;
+  readonly setCity: (index: number) => void;
   readonly setSession: (firstVisit: string, pagesViewed: number) => void;
   readonly setDial: (step: number, blocked: boolean) => void;
 }
@@ -101,18 +120,22 @@ interface FakeCtx {
 /** A context whose getters read mutable values, like the real one in main.ts. */
 function makeCtx(): FakeCtx {
   let data: SiteData = NULL_DATA;
+  let city = 0;
   let session = { firstVisit: '14:02', pagesViewed: 1 };
   let dial = { step: 0, blocked: false };
   return {
     ctx: {
       data: () => data,
-      city: () => 0,
+      city: () => city,
       env: () => ({ now: Date.UTC(2026, 10, 29, 12, 0, 0), tzOffsetMin: 300 }),
       session: () => session,
       dial: () => dial,
     },
     set: (d) => {
       data = d;
+    },
+    setCity: (index) => {
+      city = index;
     },
     setSession: (firstVisit, pagesViewed) => {
       session = { firstVisit, pagesViewed };
@@ -145,6 +168,20 @@ const newsWired = ((): boolean => {
   fake.set({ ...NULL_DATA, news: NEWS });
   const mod = subject.buildModules(fake.ctx).find((m) => m.pageNumber === 101);
   return mod !== undefined && rowText(mod.load(1).grid, 6).includes(FIRST_HEADLINE);
+})();
+
+/**
+ * Probe: does 400 already render the `NOW` row from the weather fixture? The
+ * weather tests below stay dormant until task 81 swaps in the real modules.
+ */
+const weatherWired = ((): boolean => {
+  if (subject === null) {
+    return false;
+  }
+  const fake = makeCtx();
+  fake.set({ ...NULL_DATA, weather: WEATHER });
+  const mod = subject.buildModules(fake.ctx).find((m) => m.pageNumber === 400);
+  return mod !== undefined && rowText(mod.load(1).grid, 5).includes('NOW');
 })();
 
 // ---------------------------------------------------------------------------
@@ -339,6 +376,68 @@ describe.runIf(subject !== null)('buildModules', () => {
       expect(rowText(second.grid, 1)).toContain('2/2');
       expect(rowText(second.grid, 6)).not.toContain(FIRST_HEADLINE);
       expect(rowText(second.grid, 6)).toContain('Schools reopen after the winter break');
+    });
+  });
+
+  describe.runIf(weatherWired)('weather and city pages with data (US-05, US-06)', () => {
+    const withWeather = (): FakeCtx => {
+      const fake = makeCtx();
+      fake.set({ ...NULL_DATA, weather: WEATHER });
+      return fake;
+    };
+
+    it('400 shows NOW and the temperature of city 0', () => {
+      const page = find(build(withWeather().ctx), 400).load(1);
+      expect(rowText(page.grid, 0).slice(0, 4)).toBe('P400');
+      expect(rowText(page.grid, 5)).toContain('NOW');
+      expect(rowText(page.grid, 5)).toContain('+7C');
+    });
+
+    it('400 shows the temperature of ctx.city()', () => {
+      const fake = withWeather();
+      fake.setCity(4); // Khorog, -2
+      const page = find(build(fake.ctx), 400).load(1);
+      expect(rowText(page.grid, 1)).toContain('KHOROG');
+      expect(rowText(page.grid, 5)).toContain('NOW');
+      expect(rowText(page.grid, 5)).toContain('-2C');
+    });
+
+    it('401 lists the cities from the fixture', () => {
+      const page = find(build(withWeather().ctx), 401).load(1);
+      expect(rowText(page.grid, 1)).toContain('CITY  401');
+      expect(rowText(page.grid, 7)).toContain('Dushanbe');
+      expect(rowText(page.grid, 8)).toContain('Khujand');
+      expect(rowText(page.grid, 15)).toContain('Istanbul');
+    });
+
+    it('401 marks the city from ctx.city()', () => {
+      const fake = withWeather();
+      fake.setCity(2);
+      const page = find(build(fake.ctx), 401).load(1);
+      expect(rowText(page.grid, 9)).toContain('* 3  Bokhtar');
+      expect(rowText(page.grid, 7).startsWith('*')).toBe(false);
+    });
+
+    it('changing ctx.city() changes 400 on the next load', () => {
+      const fake = withWeather();
+      const mod = find(build(fake.ctx), 400);
+      const before = mod.load(1);
+      expect(rowText(before.grid, 1)).toContain('DUSHANBE');
+      expect(rowText(before.grid, 5)).toContain('+7C');
+
+      fake.setCity(2); // Bokhtar, +10
+      const after = mod.load(1);
+      expect(rowText(after.grid, 1)).toContain('BOKHTAR');
+      expect(rowText(after.grid, 5)).toContain('+10C');
+      expect(rowText(after.grid, 5)).not.toBe(rowText(before.grid, 5));
+    });
+
+    it('400 and 401 go back to NO SIGNAL when the data goes back to null', () => {
+      const fake = withWeather();
+      const modules = build(fake.ctx);
+      fake.set(NULL_DATA);
+      expect(rowText(find(modules, 400).load(1).grid, 5).trim()).toBe('NO SIGNAL');
+      expect(rowText(find(modules, 401).load(1).grid, 5).trim()).toBe('NO SIGNAL');
     });
   });
 
