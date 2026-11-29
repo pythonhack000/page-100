@@ -49,6 +49,15 @@ function dailyArray(daily: Record<string, unknown>, key: string, what: string): 
   return list;
 }
 
+// True for a string that is `YYYY-MM-DD` and a real calendar date.
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function mapCity(entry: unknown, config: CityConfig): WeatherCity {
   const what = config.name;
   const city = requireRecord(entry, what);
@@ -68,6 +77,12 @@ function mapCity(entry: unknown, config: CityConfig): WeatherCity {
     ]);
   }
 
+  const times = daily['time'];
+  const date: unknown = Array.isArray(times) ? times[0] : undefined;
+  if (!isCalendarDate(date)) {
+    throw new Error(`weather: ${what} daily.time[0] is not a YYYY-MM-DD date`);
+  }
+
   return [
     config.name,
     whole(current['temperature_2m'], `${what} temperature`),
@@ -75,6 +90,7 @@ function mapCity(entry: unknown, config: CityConfig): WeatherCity {
     whole(current['relative_humidity_2m'], `${what} humidity`),
     whole(current['weather_code'], `${what} weather code`),
     days,
+    date,
   ];
 }
 

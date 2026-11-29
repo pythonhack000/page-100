@@ -75,6 +75,7 @@ type WeatherCityShape = readonly [
   number,
   number,
   readonly WeatherDayShape[],
+  date?: string,
 ];
 
 interface MappedShape {
@@ -177,7 +178,9 @@ function expectedCity(i: number): WeatherCityShape {
   const days: WeatherDayShape[] = [0, 1, 2, 3, 4].map(
     (j): WeatherDayShape => [10 + i + j, -5 + i + j, 61],
   );
-  return [name, i, i + 1, 50 + i, 3, days];
+  // The 7th element is the city's own daily.time[0] (design section 3.2), see omCity.
+  const date = i === 0 ? dayString(0) : `2026-12-0${(i % 9) + 1}`;
+  return [name, i, i + 1, 50 + i, 3, days, date];
 }
 
 function clone<T>(value: T): T {
