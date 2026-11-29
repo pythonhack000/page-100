@@ -47,7 +47,7 @@ import {
   type FastextColour,
 } from './nav/fastext.ts';
 import { formatDial } from './nav/dial.ts';
-import { p100 } from './pages/p100.ts';
+import { cityFromTimeout } from './nav/city-pick.ts';
 import { p666 } from './pages/p666.ts';
 import { DIAL_STEPS, stationLineHref } from './pages/p777.ts';
 import { notFound } from './pages/not-found.ts';
@@ -80,9 +80,12 @@ let siteData: SiteData = { news: null, weather: null, rates: null, weights: null
 // Page 777 dialling state (US-09). Read by the registry through ctx.dial().
 let dial: { step: number; blocked: boolean } = { step: 0, blocked: false };
 
+// Selected weather city (US-06). In memory only; reload falls back to Dushanbe.
+let cityIndex = 0;
+
 const siteContext: SiteContext = {
   data:    () => siteData,
-  city:    () => 0,
+  city:    () => cityIndex,
   env:     () => ({ now: Date.now(), tzOffsetMin: -new Date().getTimezoneOffset() }),
   session: () => ({
     firstVisit: formatHm(session.firstVisitMs, -new Date().getTimezoneOffset()),
@@ -91,7 +94,7 @@ const siteContext: SiteContext = {
   dial:    () => dial,
 };
 
-const registry = createRegistry([notFound, p100, p666, ...buildModules(siteContext)]);
+const registry = createRegistry([notFound, p666, ...buildModules(siteContext)]);
 
 /** Pages whose content depends on the data files. 666 is never reloaded. */
 function isDataPage(page: number): boolean {
@@ -348,6 +351,17 @@ function applyNavEvent(state: NavState, event: NavEvent): NavEventResult {
     }
 
     case 'keypadTimeout': {
+      // A single digit on page 401 picks a city and opens page 400 (US-06).
+      // Checked before timeoutExpired clears the buffer.
+      const picked = cityFromTimeout(
+        state.router.currentPage,
+        state.keypad.buffer,
+        siteData.weather?.cities.length ?? 0,
+      );
+      if (picked !== null) {
+        cityIndex = picked;
+        navigate = 400;
+      }
       const kResult = timeoutExpired(state.keypad);
       keypadDisplay = '';
       next = { ...next, keypad: kResult.state };
