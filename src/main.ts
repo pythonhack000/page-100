@@ -39,7 +39,9 @@ import {
   type FastextState,
   type FastextColour,
 } from './nav/fastext.ts';
+import { formatDial } from './nav/dial.ts';
 import { p100 } from './pages/p100.ts';
+import { p666 } from './pages/p666.ts';
 
 // ---------------------------------------------------------------------------
 // Not-found fallback page module
@@ -93,7 +95,7 @@ interface NavState {
 
 const START_PAGE = 100;
 
-const registry = createRegistry([NOT_FOUND_MODULE, p100]);
+const registry = createRegistry([NOT_FOUND_MODULE, p100, p666]);
 
 const screenEl = document.getElementById('screen');
 
@@ -141,6 +143,32 @@ let keypadTimeoutId: number | null = null;
 let cycleIntervalId: number | null = null;
 
 // ---------------------------------------------------------------------------
+// Header cols 0-3 (dial display)
+// ---------------------------------------------------------------------------
+
+/** Row 0 columns 0-3 as last written by renderPage; null before first render. */
+let shownHeader: string | null = null;
+
+function captureHeader(page: TeletextPage): void {
+  let text = '';
+  for (let col = 0; col < 4; col++) {
+    const cell = page.grid[col];
+    text += cell !== undefined && cell.kind === 'text' ? cell.char : ' ';
+  }
+  shownHeader = text;
+}
+
+/** Writes four characters into row 0 columns 0-3 only; no re-render. */
+function writeHeaderCols(text: string): void {
+  for (let col = 0; col < 4; col++) {
+    const mc = mounted.cells[col];
+    const ch = text[col];
+    if (mc === undefined || ch === undefined) continue;
+    mc.span.textContent = ch;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Nav event types
 // ---------------------------------------------------------------------------
 
@@ -177,6 +205,7 @@ function loadPage(pageNumber: number, addToHistory: boolean): void {
     cycleIntervalId = setInterval(() => dispatch({ type: 'subpageAdvance' }), 8000);
   }
 
+  captureHeader(result.page);
   renderPage(mounted, result.page);
 }
 
@@ -254,6 +283,7 @@ function applyNavEvent(state: NavState, event: NavEvent): NavEventResult {
     case 'subpageAdvance': {
       const rResult = advance(state.router, registry);
       next = { ...next, router: rResult.state };
+      captureHeader(rResult.page);
       renderPage(mounted, rResult.page);
       break;
     }
@@ -300,9 +330,12 @@ function dispatch(event: NavEvent): void {
 // ---------------------------------------------------------------------------
 
 function updateKeypadDisplay(buffer: string): void {
-  // If the HTML ever gains a dedicated display element, update it here.
-  // For now this is a no-op; the buffer is visible only via ARIA or console.
-  void buffer;
+  // Empty buffer (timeout, reset, or entry complete): restore the header the
+  // current page was rendered with, so not-found pages keep their own text.
+  const text = buffer.length === 0 && shownHeader !== null
+    ? shownHeader
+    : formatDial(buffer, nav.router.currentPage);
+  writeHeaderCols(text);
 }
 
 // ---------------------------------------------------------------------------
