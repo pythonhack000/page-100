@@ -13,7 +13,7 @@ import type { FastextDescriptor, RowSpec, TeletextPage } from '../renderer/types
 import { assemble, textRow, titleRow } from './rows.ts';
 
 /** Address of the answering machine call page. The only place it is written. */
-export const STATION_LINE_URL = 'https://pythonhack000.github.io/answering-machine/';
+export const STATION_LINE_URL = 'https://answering-machine.pythonhack000.workers.dev/';
 
 /** Address opened from page 100, with the `from` marker appended. */
 export function stationLineHref(): string {

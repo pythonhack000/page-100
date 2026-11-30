@@ -78,7 +78,7 @@ describe.runIf(subject !== null)('p777', () => {
 
   describe('constants', () => {
     it('STATION_LINE_URL is the answering machine address', () => {
-      expect(mod().STATION_LINE_URL).toBe('https://pythonhack000.github.io/answering-machine/');
+      expect(mod().STATION_LINE_URL).toBe('https://answering-machine.pythonhack000.workers.dev/');
     });
 
     it('stationLineHref ends with ?from=page100', () => {
